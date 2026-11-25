@@ -10,10 +10,11 @@ Status Trio Slim is a macOS menu bar monitor for Apple Silicon Macs. The outer r
 
 Use Xcode with the macOS 26 SDK or later. The deployment target is macOS 13. To compile the app executable from the repository root, run `swift build -c release --product StatusTrio`.
 
-To build the installable app with Low Power Mode controls, use an Apple Development or Developer ID Application signing identity. The app and its privileged helper must use the same Apple Developer team. For a personal build, set `clientTeamIdentifier` in `Sources/PowerHelperProtocol/PowerHelperProtocol.swift` to your Team ID, then run the following command with your signing identity.
+To build the installable app with Low Power Mode controls, use an Apple Development or Developer ID Application signing identity. The app and its privileged helper must use the same Apple Developer team. For a personal build, set `clientTeamIdentifier` in `Sources/PowerHelperProtocol/PowerHelperProtocol.swift` to your Team ID, then use the SHA-1 hash of the matching signing identity from your keychain.
 
 ```sh
-CODE_SIGN_IDENTITY='Apple Development: Your Name (TEAMID)' bash scripts/build-slim.sh
+security find-identity -v -p codesigning
+CODE_SIGN_IDENTITY='<signing identity SHA-1>' bash scripts/build-slim.sh
 ```
 
 Move `dist/Status Trio Slim.app` to `/Applications` and open it. When macOS requests approval for the power helper, allow it in **System Settings → General → Login Items**. Open **Settings…** at the bottom of the panel to adjust battery and hardware monitoring preferences.

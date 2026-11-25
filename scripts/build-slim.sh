@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 destination=${1:-"$PWD/dist/Status Trio Slim.app"}
-identity=${CODE_SIGN_IDENTITY:-Apple Development}
+identity=${CODE_SIGN_IDENTITY:?Set CODE_SIGN_IDENTITY to a signing identity from security find-identity -v -p codesigning}
 bundle_id=$(plutil -extract CFBundleIdentifier raw -o - Support/Info.plist)
 team_id=$(awk -F'"' '/static let clientTeamIdentifier =/ {print $2}' Sources/PowerHelperProtocol/PowerHelperProtocol.swift)
 [[ $team_id =~ ^[A-Z0-9]{10}$ ]] || { echo "Invalid helper signing team" >&2; exit 1; }
