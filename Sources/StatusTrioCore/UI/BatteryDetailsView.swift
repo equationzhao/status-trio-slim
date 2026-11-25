@@ -1,0 +1,112 @@
+// Modified for Status Trio Slim.
+import SwiftUI
+
+struct BatteryDetailsView: View {
+    @EnvironmentObject private var localization: Localization
+    let state: PanelDetailState
+    let onBack: () -> Void
+    let onCopyValue: (String) -> Void
+    let onAppear: () -> Void
+    var chargeToFullNow: ChargeToFullNowPresentation = .hidden
+    var onChargeToFullNow: () -> Void = {}
+    /// The sensor caveats and the energy-ranking caveat live behind the header's
+    /// info button instead of taking three lines under the rows.
+    @State private var showsInfo = false
+
+    private var detailRows: [PanelDetailRow] {
+        var rows = state.rows
+        if state.powerFlow != nil {
+            let diagramKeys: Set<String> = [LocalizationKey.batteryDetailsSystemPower.rawValue,
+                LocalizationKey.batteryDetailsCharging.rawValue]
+            rows = rows.filter { !diagramKeys.contains($0.id) }
+        }
+        return rows
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            NavigationBackRow(
+                accessibilityLabel: localization.string(.commonBack),
+                title: state.title,
+                action: onBack
+            )
+            .overlay(alignment: .trailing) {
+                if showsInfoButton {
+                    infoButton
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                if let powerFlow = state.powerFlow {
+                    BatteryPowerFlowView(state: powerFlow)
+                }
+                if state.isLoading {
+                    Text(localization.string(.batteryDetailsLoading))
+                        .foregroundStyle(.secondary)
+                }
+                PanelDetailRowsView(detailRows: detailRows, onCopyValue: onCopyValue)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(.caption)
+            .monospacedDigit()
+
+            if let ranking = state.energyApps {
+                Divider()
+                HighEnergyAppsView(ranking: ranking)
+            }
+
+            if chargeToFullNow.showsActionArea {
+                Divider()
+                ChargeToFullNowActionView(
+                    presentation: chargeToFullNow,
+                    onAction: onChargeToFullNow
+                )
+            }
+        }
+        .task(id: state.lifecycleIdentity) { onAppear() }
+    }
+
+    /// Anything the page used to spell out under the rows.
+    private var showsInfoButton: Bool {
+        state.explanation != nil || state.energyApps != nil
+    }
+
+    private var infoButton: some View {
+        Button {
+            showsInfo.toggle()
+        } label: {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 13, weight: .regular))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel(localization.string(.batteryDetailsInfo))
+        .help(localization.string(.batteryDetailsInfo))
+        .popover(isPresented: $showsInfo, arrowEdge: .bottom) {
+            infoContent
+                .frame(width: 280, alignment: .leading)
+                .padding(12)
+        }
+    }
+
+    @ViewBuilder private var infoContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let explanation = state.explanation {
+                Text(explanation)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if state.powerFlow?.system != nil {
+                Text(localization.string(.batteryPowerSystemExplanation))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let ranking = state.energyApps {
+                Text(localization.string(ranking.basis == .cpuEnergy
+                    ? .batteryEnergyCPUExplanation : .batteryEnergyActivityExplanation))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+}
