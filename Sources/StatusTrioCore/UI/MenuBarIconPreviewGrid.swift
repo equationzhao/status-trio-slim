@@ -116,7 +116,7 @@ struct HardwareRingStrip: View {
             Button { onSelectSlot(Self.detailKind(for: slot)) } label: {
                 buildColumnLabel(slot, value: value)
             }
-            .buttonStyle(StatusPanelPressStyle())
+            .buttonStyle(StatusPanelPressStyle(isSubtle: true))
             .accessibilityLabel(slot.label)
             .accessibilityValue([value.center, value.top, value.footerNote].compactMap { $0 }.joined(separator: ", "))
         } else {

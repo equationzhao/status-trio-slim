@@ -67,7 +67,7 @@ struct HardwareMonitorSummaryView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, items.isEmpty || showsRings && !ringSlots.isEmpty ? 12 : 6)
+        .padding(.vertical, items.isEmpty || showsRings && !ringSlots.isEmpty ? 10 : 6)
         .modifier(StatusPanelContentMotion(isPrimary: true))
         .modifier(StatusPanelSurface(cornerRadius: 24, glassAnchor: .hardware))
         .accessibilityElement(children: .contain)
@@ -75,71 +75,109 @@ struct HardwareMonitorSummaryView: View {
     }
 }
 
-/// One low-weight glass bar holding the four auxiliary metrics on one line.
+/// The auxiliary metrics share a layout so they stay aligned across the row.
 struct CompactSummaryInfoBar: View {
     let items: [HardwareSummaryMetricPresentation]
     var onSelect: ((HardwareSummaryMetric) -> Void)? = nil
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            buildRow(layout: .inline)
+            buildRow(layout: .abbreviated)
+            buildRow(layout: .stacked)
+        }
+    }
+
+    private func buildRow(layout: HardwareSummaryMetricCell.Layout) -> some View {
         HStack(spacing: 1) {
             ForEach(items, id: \.metric) { item in
-                cell(item)
-                    .frame(maxWidth: .infinity)
+                buildCell(item, layout: layout)
+                    .frame(minWidth: layout.minimumWidth, maxWidth: .infinity)
             }
         }
-        .frame(height: HardwareSummaryMetricCell.barHeight)
     }
 
     @ViewBuilder
-    private func cell(_ item: HardwareSummaryMetricPresentation) -> some View {
+    private func buildCell(_ item: HardwareSummaryMetricPresentation,
+                           layout: HardwareSummaryMetricCell.Layout) -> some View {
         if let onSelect {
             Button { onSelect(item.metric) } label: {
-                HardwareSummaryMetricCell(item: item)
-                    .padding(.horizontal, 3)
+                HardwareSummaryMetricCell(item: item, layout: layout)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(StatusPanelPressStyle())
+            .buttonStyle(StatusPanelPressStyle(isSubtle: true))
         } else {
-            HardwareSummaryMetricCell(item: item)
-                .padding(.horizontal, 3)
+            HardwareSummaryMetricCell(item: item, layout: layout)
         }
     }
 }
 
-/// One info-bar group with fixed slots: [icon][value right-aligned][unit].
-/// Every slot has a constant width so a value or unit change can never shift the
-/// icon or the neighbouring metrics, and an empty unit keeps its reserved space.
 struct HardwareSummaryMetricCell: View {
-    let item: HardwareSummaryMetricPresentation
+    enum Layout {
+        case inline, abbreviated, stacked
 
-    static let barHeight: CGFloat = 34
-    static let contentHeight: CGFloat = 32
+        var minimumWidth: CGFloat {
+            switch self {
+            case .inline: 71
+            case .abbreviated: 64
+            case .stacked: 0
+            }
+        }
+
+        var unitWidth: CGFloat { self == .abbreviated ? 16 : 23 }
+        var height: CGFloat { self == .stacked ? 32 : 26 }
+    }
+
+    let item: HardwareSummaryMetricPresentation
+    var layout: Layout = .inline
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             Image(systemName: item.symbol)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 12)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(item.valueText)
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .opacity(item.isStale ? 0.45 : 1)
-                    .frame(width: 46, alignment: .leading)
-                Text(item.unitText)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .frame(height: 12)
+            if layout == .stacked {
+                VStack(alignment: .leading, spacing: 0) {
+                    reading
+                    unit(item.unitText)
+                        .frame(height: 12)
+                }
+                .frame(maxWidth: 40, alignment: .leading)
+            } else if item.unitText.isEmpty {
+                reading.frame(width: 32 + layout.unitWidth, alignment: .leading)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    reading.frame(width: 30, alignment: .trailing)
+                    unit(inlineUnitText).frame(width: layout.unitWidth, alignment: .leading)
+                }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.9)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
         .frame(maxWidth: .infinity)
-        .frame(height: Self.contentHeight)
+        .frame(height: layout.height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.accessibilityLabel)
         .accessibilityValue(item.accessibilityValue)
         .help(item.help)
+    }
+
+    private var inlineUnitText: String {
+        guard layout == .abbreviated else { return item.unitText }
+        return ByteRateDisplay(valueText: item.valueText, unitText: item.unitText).compactUnitText
+    }
+
+    private var reading: some View {
+        Text(item.valueText)
+            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+            .opacity(item.isStale ? 0.45 : 1)
+    }
+
+    private func unit(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10))
+            .foregroundStyle(.secondary)
     }
 }

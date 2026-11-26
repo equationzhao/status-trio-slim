@@ -108,6 +108,7 @@ struct StatusPanelPressStyle: ButtonStyle {
     var cornerRadius: CGFloat = 9
     var hoverEnabled: Bool = true
     var usesNativeGlassFeedback = false
+    var isSubtle = false
     @Environment(\.statusPanelUsesGlass) private var usesGlass
 
     @ViewBuilder
@@ -115,7 +116,8 @@ struct StatusPanelPressStyle: ButtonStyle {
         if #available(macOS 26.0, *), usesNativeGlassFeedback && usesGlass {
             configuration.label
         } else {
-            PressBody(configuration: configuration, cornerRadius: cornerRadius, hoverEnabled: hoverEnabled)
+            PressBody(configuration: configuration, cornerRadius: cornerRadius,
+                      hoverEnabled: hoverEnabled, isSubtle: isSubtle)
         }
     }
 
@@ -123,19 +125,24 @@ struct StatusPanelPressStyle: ButtonStyle {
         let configuration: Configuration
         let cornerRadius: CGFloat
         let hoverEnabled: Bool
+        let isSubtle: Bool
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var isEnabled
         @State private var isHovered = false
+
+        private var feedbackOpacity: Double {
+            guard isEnabled else { return 0 }
+            if configuration.isPressed { return isSubtle ? 0.07 : 0.12 }
+            return isHovered ? (isSubtle ? 0.035 : 0.065) : 0
+        }
 
         var body: some View {
             configuration.label
                 .background {
                     RoundedRectangle(cornerRadius: cornerRadius)
-                        .fill(Color.primary.opacity(
-                            isEnabled && configuration.isPressed ? 0.12 : (isEnabled && isHovered ? 0.065 : 0)
-                        ))
+                        .fill(Color.primary.opacity(feedbackOpacity))
                 }
-                .scaleEffect(!reduceMotion && configuration.isPressed ? 0.975 : 1)
+                .scaleEffect(!reduceMotion && configuration.isPressed ? (isSubtle ? 0.99 : 0.975) : 1)
                 .animation(
                     reduceMotion ? nil : .easeOut(duration: configuration.isPressed ? 0.075 : 0.14),
                     value: configuration.isPressed
@@ -185,8 +192,16 @@ struct StatusPanelContentMotion: ViewModifier {
     @Environment(\.statusPanelContentPhase) private var phase
 
     func body(content: Content) -> some View {
-        content.opacity(phase == .visible ? 1 : 0)
-            .animation(phase == .visible ? .easeOut(duration: 0.15).delay(isPrimary ? 0.055 : 0.085)
-                                         : .easeOut(duration: 0.09), value: phase)
+        content.opacity(opacity)
+            .animation(phase == .visible ? .easeOut(duration: isPrimary ? 0.11 : 0.14)
+                                         : .easeOut(duration: 0.08), value: phase)
+    }
+
+    private var opacity: Double {
+        switch phase {
+        case .entering: 0.55
+        case .visible: 1
+        case .leaving: 0
+        }
     }
 }

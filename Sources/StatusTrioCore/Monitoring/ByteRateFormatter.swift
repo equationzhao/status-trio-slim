@@ -7,6 +7,16 @@ struct ByteRateDisplay: Equatable, Sendable {
     let unitText: String
 
     var combined: String { "\(valueText) \(unitText)" }
+
+    var compactUnitText: String {
+        switch unitText {
+        case "KB/s": "K"
+        case "MB/s": "M"
+        case "GB/s": "G"
+        case "TB/s": "T"
+        default: unitText
+        }
+    }
 }
 
 /// One shared "Stats Auto" style formatter for byte rates (always bytes/second).
@@ -70,15 +80,7 @@ enum ByteRateFormatter {
     /// Tight glyph for the menu-bar top gap: "456K" / "12.5M" / "1.3G" / "2.0T".
     static func compact(bytesPerSecond: Double) -> String? {
         guard let display = format(bytesPerSecond: bytesPerSecond) else { return nil }
-        let suffix: String
-        switch display.unitText {
-        case "KB/s": suffix = "K"
-        case "MB/s": suffix = "M"
-        case "GB/s": suffix = "G"
-        case "TB/s": suffix = "T"
-        default: suffix = "K"
-        }
-        return display.valueText + suffix
+        return display.valueText + display.compactUnitText
     }
 
     private static func oneDecimal(_ value: Double) -> String {

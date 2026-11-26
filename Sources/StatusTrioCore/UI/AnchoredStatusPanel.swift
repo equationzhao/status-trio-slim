@@ -1060,6 +1060,7 @@ final class StatusPanelContentViewController: NSViewController {
         let style = effectiveBackgroundStyle
         guard installedEffectiveStyle != style else { return }
         installedEffectiveStyle = style
+        container.appearance = style == .liquidGlass ? NSAppearance(named: .darkAqua) : nil
         backgroundView?.removeFromSuperview()
         backgroundView = nil
 

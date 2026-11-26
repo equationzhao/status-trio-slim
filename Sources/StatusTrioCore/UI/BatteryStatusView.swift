@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BatteryStatusView: View {
     @Environment(\.statusPanelBoldTextEnabled) private var panelBoldText
+    @Environment(\.statusPanelUsesGlass) private var usesGlass
     @EnvironmentObject private var localization: Localization
     let state: PanelSummaryState
     var cautionColor: Color = .yellow
@@ -18,6 +19,16 @@ struct BatteryStatusView: View {
     var onChargeToFullNow: () -> Void = {}
 
     private var hasDetails: Bool { state.intent == .batteryDetails }
+
+    private var symbolColor: Color {
+        guard usesGlass else { return state.tint.color(caution: cautionColor) }
+        switch state.tint {
+        case .primary, .secondary: return Color(white: 0.22)
+        case .positive: return Color(red: 0.06, green: 0.39, blue: 0.22)
+        case .caution: return Color(red: 0.43, green: 0.27, blue: 0.02)
+        case .critical: return Color(red: 0.61, green: 0.11, blue: 0.14)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -44,9 +55,9 @@ struct BatteryStatusView: View {
             Button(action: onOpenBatteryDetails) {
                 HStack(spacing: 10) {
                     PanelSymbolView(source: state.symbol)
-                        .foregroundStyle(state.tint.color(caution: cautionColor))
+                        .foregroundStyle(symbolColor)
                         .frame(width: 32, height: 32)
-                        .background(.primary.opacity(0.07), in: Circle())
+                        .background(usesGlass ? Color.white.opacity(0.85) : Color.primary.opacity(0.07), in: Circle())
                         .accessibilityHidden(true)
 
                     if let highPowerMode {
@@ -130,7 +141,7 @@ private struct LowPowerQuickButton: View {
         let isSelected = controller.isLowPowerMode
         Button(action: toggleLowPower) {
             Image(systemName: isSelected ? "leaf.fill" : "leaf")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
                 .frame(width: 56, height: 56)
                 .modifier(StatusPanelContentMotion())
