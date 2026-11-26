@@ -10,9 +10,6 @@ struct BatteryDetailsView: View {
     var reservesPowerFlowSpace = true
     var chargeToFullNow: ChargeToFullNowPresentation = .hidden
     var onChargeToFullNow: () -> Void = {}
-    /// The sensor caveats and the energy-ranking caveat live behind the header's
-    /// info button instead of taking three lines under the rows.
-    @State private var showsInfo = false
 
     private var detailRows: [PanelDetailRow] {
         var rows = state.rows
@@ -28,11 +25,8 @@ struct BatteryDetailsView: View {
         VStack(alignment: .leading, spacing: 12) {
             HardwareDetailCard(onBack: onBack) {
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        StatusPanelDetailTitle(title: state.title)
-                        Spacer(minLength: 8)
-                        if showsInfoButton { infoButton }
-                    }
+                    StatusPanelDetailTitle(title: state.title)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     if let powerFlow = state.powerFlow {
                         BatteryPowerFlowView(state: powerFlow)
                             .allowsHitTesting(false)
@@ -71,50 +65,5 @@ struct BatteryDetailsView: View {
             }
         }
         .task(id: state.lifecycleIdentity) { onAppear() }
-    }
-
-    /// Anything the page used to spell out under the rows.
-    private var showsInfoButton: Bool {
-        state.explanation != nil || state.energyApps != nil
-    }
-
-    private var infoButton: some View {
-        Button {
-            showsInfo.toggle()
-        } label: {
-            Image(systemName: "info.circle")
-                .font(.system(size: 13, weight: .regular))
-                .frame(width: 32, height: 32)
-                .contentShape(Circle())
-        }
-        .buttonStyle(StatusPanelPressStyle(cornerRadius: 16))
-        .foregroundStyle(.secondary)
-        .accessibilityLabel(localization.string(.batteryDetailsInfo))
-        .help(localization.string(.batteryDetailsInfo))
-        .popover(isPresented: $showsInfo, arrowEdge: .bottom) {
-            infoContent
-                .frame(width: 280, alignment: .leading)
-                .padding(12)
-        }
-    }
-
-    @ViewBuilder private var infoContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let explanation = state.explanation {
-                Text(explanation)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if state.powerFlow?.system != nil {
-                Text(localization.string(.batteryPowerSystemExplanation))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let ranking = state.energyApps {
-                Text(localization.string(ranking.basis == .cpuEnergy
-                    ? .batteryEnergyCPUExplanation : .batteryEnergyActivityExplanation))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 }

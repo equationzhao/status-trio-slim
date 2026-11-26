@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "Недоступно";
 "battery.details.collecting" = "Измерение…";
 "battery.details.loading" = "Обновление…";
-"battery.details.explanation" = "Значения мощности являются оценкой; сбор данных может задерживаться до минуты.";
-"battery.details.info" = "Об этих показаниях";
 /* Compact popover controls. */
 "menu.more" = "Другие действия";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "В батарею";
 "battery.power.system" = "Система";
 "battery.power.system.help" = "Мощность системы (вкл. SoC)";
-"battery.power.system.explanation" = "«Система» — это остаток после зарядки аккумулятора, дисплея и USB: SoC, память, контроллеры дисплея и другие независимо не измеренные нагрузки.";
 "power.infoBar.input" = "Вход зарядного устройства";
 "power.infoBar.noInput" = "Нет питания";
 "power.infoBar.battery" = "Заряд батареи";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "Прочее";
 "battery.energy.apps" = "Влияние энергопотребления CPU";
 "battery.energy.empty" = "В этом замере нет заметной активности приложений.";
-"battery.energy.cpuExplanation" = "Сортировка по счётчикам энергии CPU приложений, доступных текущему пользователю; это не составное влияние на энергопотребление из Монитора активности. GPU и системные процессы могут не учитываться.";
-"battery.energy.activityExplanation" = "Недостаточно данных об энергии: оценка по активности CPU. GPU и системные процессы могут не учитываться.";
 "battery.energy.monitoringDescription" = "Если включено, активность приложений измеряется в фоне даже при закрытой панели. Сбор приостанавливается при отключении, во время сна системы или экрана и при выходе из Status Trio.";
 "settings.battery.showChargeToFullNow" = "Показывать кнопку «Зарядить полностью сейчас»";
 "settings.battery.showChargeToFullNowDescription" = "Показывает в панели состояния кнопку, которая временно снимает ограничение зарядки macOS или паузу оптимизированной зарядки аккумулятора и заряжает до 100 %.";

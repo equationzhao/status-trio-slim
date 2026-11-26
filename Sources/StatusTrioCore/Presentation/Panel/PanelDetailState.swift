@@ -30,7 +30,6 @@ struct PanelDetailState: Equatable, Sendable {
     let rows: [PanelDetailRow]
     let isLoading: Bool
     let errorText: String?
-    let explanation: String?
     var lifecycleIdentity: String? = nil
     var powerFlow: BatteryPowerFlowState? = nil
     var energyApps: ApplicationEnergyRanking? = nil

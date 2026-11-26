@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "사용할 수 없음";
 "battery.details.collecting" = "측정 중…";
 "battery.details.loading" = "업데이트 중…";
-"battery.details.explanation" = "전력은 추정값이며, 데이터 수집이 최대 1분 정도 지연될 수 있습니다.";
-"battery.details.info" = "이 수치 안내";
 /* Compact popover controls. */
 "menu.more" = "추가 작업";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "배터리 충전";
 "battery.power.system" = "시스템";
 "battery.power.system.help" = "시스템 전력(SoC 포함)";
-"battery.power.system.explanation" = "“    ”";
 "power.infoBar.input" = "충전기 입력";
 "power.infoBar.noInput" = "전원 미연결";
 "power.infoBar.battery" = "배터리 충전";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "기타";
 "battery.energy.apps" = "CPU 에너지 영향";
 "battery.energy.empty" = "이번 측정에서 두드러진 앱 활동이 없습니다.";
-"battery.energy.cpuExplanation" = "현재 사용자가 읽을 수 있는 CPU 에너지 카운터순입니다. 활성 상태 보기의 종합 에너지 영향과는 다릅니다. GPU 및 시스템 프로세스는 누락될 수 있습니다.";
-"battery.energy.activityExplanation" = "에너지 데이터가 부족하여 CPU 활동으로 추정합니다. GPU 및 시스템 프로세스는 누락될 수 있습니다.";
 "battery.energy.monitoringDescription" = "활성화하면 패널이 닫혀 있어도 백그라운드에서 앱 활동을 샘플링합니다. 비활성화하거나 시스템 또는 화면이 잠들 때, Status Trio를 종료할 때 중지합니다.";
 "settings.battery.showChargeToFullNow" = "지금 완전히 충전 버튼 표시";
 "settings.battery.showChargeToFullNowDescription" = "상태 패널에 macOS 충전 한도 또는 최적화 배터리 충전 일시 중지를 해제하고 100%까지 충전하는 버튼을 표시합니다.";

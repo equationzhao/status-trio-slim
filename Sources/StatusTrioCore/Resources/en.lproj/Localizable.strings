@@ -657,8 +657,6 @@
 "battery.details.unavailable" = "Unavailable";
 "battery.details.collecting" = "Sampling…";
 "battery.details.loading" = "Updating…";
-"battery.details.explanation" = "Power readings are estimates; samples may lag by up to a minute.";
-"battery.details.info" = "About these readings";
 /* Compact popover controls. */
 "menu.more" = "More actions";
 
@@ -986,7 +984,6 @@
 "battery.power.charging" = "To battery";
 "battery.power.system" = "System power";
 "battery.power.system.help" = "System power (incl. SoC)";
-"battery.power.system.explanation" = "“System” is what remains after battery charging, the display and USB: it covers the SoC, memory, display controllers and other loads that are not measured on their own.";
 "power.infoBar.input" = "Charger input";
 "power.infoBar.noInput" = "No adapter";
 "power.infoBar.battery" = "Charging";
@@ -999,8 +996,6 @@
 "battery.power.other" = "Other";
 "battery.energy.apps" = "CPU Energy Impact";
 "battery.energy.empty" = "No significant app activity in this sample.";
-"battery.energy.cpuExplanation" = "Ranked by CPU energy counters for readable apps in your account; this is not Activity Monitor's composite Energy Impact. GPU and system processes may be missing.";
-"battery.energy.activityExplanation" = "Insufficient energy data; ranked by CPU activity as an estimate. GPU and system processes may be missing.";
 "battery.energy.monitoringDescription" = "When enabled, samples app activity in the background even while the panel is closed. Sampling pauses during sleep, when disabled, or when Status Trio quits.";
 "settings.battery.showChargeToFullNow" = "Show Charge to Full Now Button";
 "settings.battery.showChargeToFullNowDescription" = "Show a button in the status panel to temporarily override the macOS charge limit or an Optimized Battery Charging pause and charge to 100%.";

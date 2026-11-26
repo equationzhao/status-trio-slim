@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "No disponible";
 "battery.details.collecting" = "Midiendo…";
 "battery.details.loading" = "Actualizando…";
-"battery.details.explanation" = "Los valores de potencia son estimaciones; la recopilación puede retrasarse hasta un minuto.";
-"battery.details.info" = "Acerca de estas lecturas";
 /* Compact popover controls. */
 "menu.more" = "Más acciones";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "A la batería";
 "battery.power.system" = "Sistema";
 "battery.power.system.help" = "Potencia del sistema (incl. SoC)";
-"battery.power.system.explanation" = "“Sistema” es lo que queda tras la carga de la batería, la pantalla y el USB: incluye el SoC, la memoria, los controladores de pantalla y otras cargas no medidas por separado.";
 "power.infoBar.input" = "Entrada del cargador";
 "power.infoBar.noInput" = "Sin adaptador";
 "power.infoBar.battery" = "Carga de batería";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "Otro";
 "battery.energy.apps" = "Impacto energético de CPU";
 "battery.energy.empty" = "Sin actividad destacada en esta muestra.";
-"battery.energy.cpuExplanation" = "Ordenadas por contadores de energía de CPU de las apps accesibles para tu cuenta; no es el impacto energético compuesto de Monitor de Actividad. Pueden faltar GPU y procesos del sistema.";
-"battery.energy.activityExplanation" = "Datos de energía insuficientes: estimación por actividad de CPU. Pueden faltar GPU y procesos del sistema.";
 "battery.energy.monitoringDescription" = "Al activarlo, se muestrea la actividad de las apps en segundo plano aunque el panel esté cerrado. El muestreo se pausa al desactivarlo, durante la suspensión del sistema o la pantalla y al salir de Status Trio.";
 "settings.battery.showChargeToFullNow" = "Mostrar botón Cargar completamente ahora";
 "settings.battery.showChargeToFullNowDescription" = "Muestra un botón en el panel de estado para omitir temporalmente el límite de carga de macOS o una pausa de la carga optimizada de la batería y cargar hasta el 100 %.";

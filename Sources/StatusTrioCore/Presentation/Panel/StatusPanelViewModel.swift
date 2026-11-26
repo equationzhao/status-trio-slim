@@ -1965,7 +1965,6 @@ private extension PanelDetailState {
             rows: [],
             isLoading: false,
             errorText: errorText,
-            explanation: nil,
             lifecycleIdentity: lifecycleIdentity
         )
     }

@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "غير متاح";
 "battery.details.collecting" = "جارٍ القياس…";
 "battery.details.loading" = "جارٍ التحديث…";
-"battery.details.explanation" = "قيم الطاقة تقديرية، وقد يتأخر جمع البيانات حتى دقيقة تقريبًا.";
-"battery.details.info" = "حول هذه القراءات";
 /* Compact popover controls. */
 "menu.more" = "إجراءات أخرى";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "إلى البطارية";
 "battery.power.system" = "النظام";
 "battery.power.system.help" = "طاقة النظام (بما في ذلك SoC)";
-"battery.power.system.explanation" = "“النظام” هو ما يتبقى بعد شحن البطارية والشاشة وUSB، ويشمل SoC والذاكرة ومتحكمات الشاشة وغيرها.";
 "power.infoBar.input" = "دخل الشاحن";
 "power.infoBar.noInput" = "لا يوجد محول طاقة";
 "power.infoBar.battery" = "شحن البطارية";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "أخرى";
 "battery.energy.apps" = "تأثير استهلاك طاقة المعالج";
 "battery.energy.empty" = "لا يوجد نشاط ملحوظ للتطبيقات في هذه العينة.";
-"battery.energy.cpuExplanation" = "مرتبة حسب عدادات طاقة المعالج للتطبيقات المتاحة لحسابك؛ هذا ليس تأثير الطاقة المركب في مراقب النشاط. قد لا تشمل معالج الرسومات وعمليات النظام.";
-"battery.energy.activityExplanation" = "بيانات الطاقة غير كافية؛ تقدير حسب نشاط المعالج. قد لا يشمل معالج الرسومات وعمليات النظام.";
 "battery.energy.monitoringDescription" = "عند التفعيل، يتم قياس نشاط التطبيقات في الخلفية حتى عندما تكون اللوحة مغلقة. يتوقف القياس عند التعطيل أو أثناء سكون النظام أو الشاشة أو عند إنهاء Status Trio.";
 "settings.battery.showChargeToFullNow" = "إظهار زر الشحن حتى الامتلاء الآن";
 "settings.battery.showChargeToFullNowDescription" = "يعرض زرًا في لوحة الحالة لتجاوز حد الشحن في macOS أو إيقاف الشحن المؤقت بسبب الشحن المُحسَّن مؤقتًا والشحن حتى 100%.";

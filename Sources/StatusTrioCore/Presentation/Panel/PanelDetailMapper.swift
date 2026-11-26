@@ -151,7 +151,6 @@ enum PanelDetailMapper {
             rows: rows,
             isLoading: details == nil,
             errorText: nil,
-            explanation: localization.string(.batteryDetailsExplanation),
             lifecycleIdentity: "\(battery.isPresent)-\(battery.isConnectedToPower)-\(battery.isCharging)",
             powerFlow: details.flatMap { details -> BatteryPowerFlowState? in
                 // On battery the diagram still has a source (the pack), but only
@@ -265,8 +264,7 @@ enum PanelDetailMapper {
             title: WiredLinkPresentation.title(details, localization: localization),
             rows: rows,
             isLoading: false,
-            errorText: nil,
-            explanation: nil
+            errorText: nil
         )
     }
 
@@ -344,8 +342,7 @@ enum PanelDetailMapper {
                 title: localization.string(.wifiTitle),
                 rows: rows,
                 isLoading: false,
-                errorText: nil,
-                explanation: nil
+                errorText: nil
             ),
             personalHotspotRows: personalHotspotRows,
             knownRows: knownRows,

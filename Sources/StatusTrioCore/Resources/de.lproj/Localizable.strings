@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "Nicht verfügbar";
 "battery.details.collecting" = "Wird gemessen…";
 "battery.details.loading" = "Wird aktualisiert…";
-"battery.details.explanation" = "Leistungswerte sind Schätzungen; die Erfassung kann bis zu einer Minute verzögert sein.";
-"battery.details.info" = "Hinweise";
 /* Compact popover controls. */
 "menu.more" = "Weitere Aktionen";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "Zur Batterie";
 "battery.power.system" = "System";
 "battery.power.system.help" = "Systemleistung (inkl. SoC)";
-"battery.power.system.explanation" = "„System“ ist, was nach Akkuladung, Display und USB übrig bleibt: SoC, Speicher, Display-Controller und weitere nicht einzeln gemessene Lasten.";
 "power.infoBar.input" = "Ladegeräteingang";
 "power.infoBar.noInput" = "Kein Netzteil";
 "power.infoBar.battery" = "Batterieladung";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "Sonstiges";
 "battery.energy.apps" = "CPU-Energieauswirkung";
 "battery.energy.empty" = "Keine auffällige App-Aktivität in dieser Messung.";
-"battery.energy.cpuExplanation" = "Nach CPU-Energiezählern der für dein Konto lesbaren Apps sortiert; nicht die zusammengesetzte Energieauswirkung der Aktivitätsanzeige. GPU und Systemprozesse können fehlen.";
-"battery.energy.activityExplanation" = "Unzureichende Energiedaten: Schätzung anhand der CPU-Aktivität. GPU und Systemprozesse können fehlen.";
 "battery.energy.monitoringDescription" = "Wenn aktiviert, werden App-Aktivitäten auch bei geschlossenem Panel im Hintergrund erfasst. Die Erfassung pausiert beim Deaktivieren, bei System- oder Bildschirmruhezustand und beim Beenden von Status Trio.";
 "settings.battery.showChargeToFullNow" = "„Jetzt vollständig laden“-Taste anzeigen";
 "settings.battery.showChargeToFullNowDescription" = "Zeigt im Statusfeld eine Taste an, die das macOS-Ladelimit oder eine Pause der optimierten Batterieladung vorübergehend aufhebt und bis 100 % lädt.";

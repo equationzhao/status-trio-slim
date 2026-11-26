@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "暫時無法取得";
 "battery.details.collecting" = "採集中…";
 "battery.details.loading" = "更新中…";
-"battery.details.explanation" = "功率為估算值，資料收集會有一定延遲，最多約一分鐘。";
-"battery.details.info" = "說明";
 /* Compact popover controls. */
 "menu.more" = "更多操作";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "充入電池";
 "battery.power.system" = "系統功耗";
 "battery.power.system.help" = "系統功耗（含 SoC）";
-"battery.power.system.explanation" = "“系統”是扣除電池充電、顯示器與 USB 後的其餘負載，包含 SoC、記憶體與顯示控制器等，不是單一感測器讀數。";
 "power.infoBar.input" = "充電器輸入";
 "power.infoBar.noInput" = "未接電源";
 "power.infoBar.battery" = "電池充電";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "其他";
 "battery.energy.apps" = "CPU 耗能影響";
 "battery.energy.empty" = "本次取樣未發現明顯活躍的應用程式。";
-"battery.energy.cpuExplanation" = "依目前使用者可讀取的 CPU 耗能計數排序；不等同於活動監視器的綜合耗能影響。可能不包含 GPU 與系統程序。";
-"battery.energy.activityExplanation" = "可讀取的耗能資料不足，依 CPU 活躍程度估算排序，可能不包含 GPU 和系統程序。";
 "battery.energy.monitoringDescription" = "啟用後即使面板關閉也會在背景取樣應用程式活動；關閉開關、系統或螢幕休眠或結束應用程式時停止。";
 "settings.battery.showChargeToFullNow" = "顯示立即完全充電按鈕";
 "settings.battery.showChargeToFullNowDescription" = "在狀態面板中顯示立即完全充電按鈕，允許暫時解除 macOS 的充電上限或最佳化充電暫停，並充至 100%。";

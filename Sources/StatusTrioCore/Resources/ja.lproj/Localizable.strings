@@ -658,8 +658,6 @@
 "battery.details.unavailable" = "取得できません";
 "battery.details.collecting" = "計測中…";
 "battery.details.loading" = "更新中…";
-"battery.details.explanation" = "電力は推定値です。データ収集には最大約 1 分の遅延が生じることがあります。";
-"battery.details.info" = "この数値について";
 /* Compact popover controls. */
 "menu.more" = "その他の操作";
 
@@ -987,7 +985,6 @@
 "battery.power.charging" = "バッテリーへ";
 "battery.power.system" = "システム";
 "battery.power.system.help" = "システム電力（SoC を含む）";
-"battery.power.system.explanation" = "「システム」は、バッテリー充電、ディスプレイ、USB を除いた残りです。SoC、メモリ、ディスプレイコントローラーなどを含み、単一のセンサー値ではありません。";
 "power.infoBar.input" = "充電器入力";
 "power.infoBar.noInput" = "電源未接続";
 "power.infoBar.battery" = "バッテリー充電";
@@ -1000,8 +997,6 @@
 "battery.power.other" = "その他";
 "battery.energy.apps" = "CPU エネルギー影響";
 "battery.energy.empty" = "今回の測定では目立ったアプリ動作はありません。";
-"battery.energy.cpuExplanation" = "現在のユーザーが読み取れる CPU エネルギーカウンターで並べ替えます。アクティビティモニタの総合的なエネルギー影響とは異なります。GPU とシステムプロセスは含まれない場合があります。";
-"battery.energy.activityExplanation" = "エネルギー情報が不足しているため CPU 動作量で推定します。GPU とシステムプロセスは含まれない場合があります。";
 "battery.energy.monitoringDescription" = "有効にすると、パネルを閉じている間もバックグラウンドでアプリのアクティビティをサンプリングします。無効化時、システムまたは画面のスリープ中、Status Trio 終了時は停止します。";
 "settings.battery.showChargeToFullNow" = "「今すぐフル充電」ボタンを表示";
 "settings.battery.showChargeToFullNowDescription" = "ステータスパネルに、macOS の充電上限または最適化されたバッテリー充電の一時停止を解除して 100% まで充電するボタンを表示します。";
