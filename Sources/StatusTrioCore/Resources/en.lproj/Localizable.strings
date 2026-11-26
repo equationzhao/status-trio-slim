@@ -984,6 +984,7 @@
 "settings.battery.powerInfoBarDescription" = "Shows input, battery and system power below the battery module while the panel is open. Off by default.";
 "settings.battery.energyRefreshInterval" = "Background sampling interval";
 "settings.battery.energyRefreshInterval.description" = "Used while the panel is closed. The battery detail page still refreshes every 5 seconds.";
+"battery.power.flow.title" = "Power Flow";
 "battery.power.input" = "Charger";
 "battery.power.source.battery" = "Battery";
 "battery.power.charging" = "To battery";
@@ -1356,7 +1357,6 @@
 "hardware.detail.title.network" = "Network";
 "hardware.detail.title.disk" = "Disk";
 "hardware.detail.back" = "Hardware Monitor";
-"hardware.detail.openActivityMonitor" = "Open Activity Monitor";
 "app.forceQuit.action" = "Force quit %@";
 "app.forceQuit.confirmTitle" = "Force quit %@?";
 "app.forceQuit.confirmMessage" = "Unsaved changes may be lost.";
@@ -1370,6 +1370,7 @@
 "hardware.detail.superCores" = "Super cores";
 "hardware.detail.otherCores" = "Other cores";
 "hardware.detail.fanCount" = "Fans";
+"hardware.detail.fanMaximum" = "Max speed";
 "hardware.detail.fanIndex" = "Fan %d";
 "hardware.detail.temperatures" = "Temperatures";
 "hardware.detail.fanUnavailable" = "Fan speed unavailable";

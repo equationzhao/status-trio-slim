@@ -104,7 +104,7 @@
 	<key>showsMenuBarChargingEffect</key>
 	<true/>
 	<key>showsPanelDetailsAlongside</key>
-	<true/>
+	<false/>
 	<key>showsPanelOnHover</key>
 	<true/>
 	<key>showsWiFiIconForEthernet</key>

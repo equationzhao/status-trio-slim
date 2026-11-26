@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "Affiche la puissance d’entrée, de batterie et système sous le module de batterie lorsque le panneau est ouvert. Désactivé par défaut.";
 "settings.battery.energyRefreshInterval" = "Intervalle d’échantillonnage en arrière-plan";
 "settings.battery.energyRefreshInterval.description" = "Utilisé lorsque le panneau est fermé. La page de détails de la batterie continue de s’actualiser toutes les 5 secondes.";
+"battery.power.flow.title" = "Flux de puissance";
 "battery.power.input" = "Entrée chargeur";
 "battery.power.source.battery" = "Batterie";
 "battery.power.charging" = "Vers la batterie";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "Réseau";
 "hardware.detail.title.disk" = "Disque";
 "hardware.detail.back" = "Moniteur matériel";
-"hardware.detail.openActivityMonitor" = "Ouvrir Moniteur d’activité";
 "app.forceQuit.action" = "Forcer à quitter %@";
 "app.forceQuit.confirmTitle" = "Forcer à quitter %@ ?";
 "app.forceQuit.confirmMessage" = "Les modifications non enregistrées peuvent être perdues.";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "Cœurs super";
 "hardware.detail.otherCores" = "Autres cœurs";
 "hardware.detail.fanCount" = "Nombre de ventilateurs";
+"hardware.detail.fanMaximum" = "Vitesse max.";
 "hardware.detail.fanIndex" = "Ventilateur %d";
 "hardware.detail.temperatures" = "Températures";
 "hardware.detail.fanUnavailable" = "Vitesse du ventilateur indisponible";

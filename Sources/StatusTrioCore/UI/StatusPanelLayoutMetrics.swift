@@ -14,6 +14,7 @@ import Foundation
 @MainActor
 final class StatusPanelLayoutMetrics: ObservableObject {
     private let visibilityChanges = CurrentValueSubject<Bool, Never>(false)
+    var isPresented: Bool { visibilityChanges.value }
     var visibilityPublisher: AnyPublisher<Bool, Never> { visibilityChanges.eraseToAnyPublisher() }
 
     /// The retained hosting tree does not disappear when NSPanel closes.

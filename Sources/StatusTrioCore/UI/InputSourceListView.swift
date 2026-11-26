@@ -15,19 +15,18 @@ struct InputSourceListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            NavigationBackRow(
-                accessibilityLabel: localization.string(.commonBack),
-                title: state.title,
-                action: onBack
-            )
-
-            if statusPanelManagesScrolling {
-                sourceRows
-            } else {
-                ScrollView {
-                    sourceRows
+            HardwareDetailCard(onBack: onBack, hasControls: true) {
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusPanelDetailTitle(title: state.title)
+                    if statusPanelManagesScrolling {
+                        sourceRows
+                    } else {
+                        ScrollView {
+                            sourceRows
+                        }
+                        .frame(maxHeight: 330)
+                    }
                 }
-                .frame(maxHeight: 330)
             }
 
             if let failure = state.failureText {

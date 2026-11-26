@@ -34,14 +34,6 @@ struct TopAppsListView: View {
     var body: some View {
         HardwareDetailCard {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(localization.string(titleKey))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    refreshCountdown
-                }
-
                 content
 
                 if let failedQuitName {
@@ -71,21 +63,6 @@ struct TopAppsListView: View {
         }
     }
 
-    /// Seconds until the next sample, so the user knows when the list will next
-    /// change. Shown as a compact number with a timer glyph on the card title.
-    @ViewBuilder
-    private var refreshCountdown: some View {
-        if let nextRefreshAt = observable.nextRefreshAt {
-            CountdownRing(nextRefreshAt: nextRefreshAt) { seconds in
-                localization.format(.hardwareDetailTopAppsRefreshCountdown, seconds)
-            }
-        }
-    }
-
-    private var titleKey: LocalizationKey {
-        metric == .memory ? .hardwareDetailTopAppsMemoryTitle : .hardwareDetailTopAppsTitle
-    }
-
     /// The latest ranked rows for this metric (empty unless measured).
     private var liveRows: [TopAppRow] {
         if case let .measured(stateMetric, rows) = observable.state, stateMetric == metric {
@@ -110,9 +87,7 @@ struct TopAppsListView: View {
                         rowView(row)
                     }
                 }
-                // Rows have stable identities; a light animation keeps a
-                // re-rank from looking like a jump instead of freezing order.
-                .animation(.easeInOut(duration: 0.2), value: displayRows)
+
             }
         case .collecting(let stateMetric) where stateMetric == metric:
             message(.hardwareDetailTopAppsCollecting)
@@ -292,40 +267,5 @@ struct TopAppsListView: View {
         Text(localization.string(key))
             .font(.caption)
             .foregroundStyle(.secondary)
-    }
-}
-
-/// A circular countdown for the top-apps card header: the ring fills once per
-/// second and the number inside drops by one when it completes a turn, so the
-/// list-update cadence is predictable.
-private struct CountdownRing: View {
-    let nextRefreshAt: Date
-    let labelFor: (Int) -> String
-    var diameter: CGFloat = 18
-    var lineWidth: CGFloat = 2.5
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { context in
-            let remaining = max(0, nextRefreshAt.timeIntervalSince(context.date))
-            let whole = max(0, Int(remaining.rounded(.up)))
-            // 0 → 1 across each one-second slice; resets as `whole` drops.
-            let progress = min(1, max(0, Double(whole) - remaining))
-            ZStack {
-                Circle()
-                    .stroke(Color.primary.opacity(0.15), lineWidth: lineWidth)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(Color.accentColor.opacity(0.85),
-                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text("\(whole)")
-                    .font(.system(size: diameter * 0.5, weight: .medium, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .minimumScaleFactor(0.6)
-            }
-            .frame(width: diameter, height: diameter)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(labelFor(whole))
-        }
     }
 }

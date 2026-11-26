@@ -1,33 +1,28 @@
 import SwiftUI
 
-/// Provisional power info bar under the panel's battery module. It mirrors the
-/// details-page metric cards: icon and wattage on the first row, the rail name
-/// underneath. Each number is its own reading and the cards are never summed
-/// into a whole-machine total.
+/// Compact wattage readings beneath the overview battery row.
 struct PowerInfoBarView: View {
     @Environment(\.statusPanelBoldTextEnabled) private var panelBoldText
     @EnvironmentObject private var localization: Localization
-    @Environment(\.colorScheme) private var colorScheme
     let state: PowerInfoBarState
 
     var body: some View {
         HStack(spacing: 8) {
             if state.items.isEmpty {
                 ForEach(state.placeholderKinds, id: \.self) { kind in
-                    card(kind: kind, value: nil)
+                    buildReading(kind: kind, value: nil)
                 }
             } else {
                 ForEach(state.items) { item in
-                    card(kind: item.kind, value: item.value)
+                    buildReading(kind: item.kind, value: item.value)
                 }
             }
         }
         .accessibilityElement(children: .contain)
     }
 
-    private func card(kind: PowerInfoBarKind, value: String?) -> some View {
+    private func buildReading(kind: PowerInfoBarKind, value: String?) -> some View {
         let tint = Self.tint(for: kind)
-        let surface = Self.surface(for: kind)
         return VStack(alignment: .center, spacing: 1) {
             HStack(spacing: 5) {
                 Image(systemName: Self.symbolName(for: kind))
@@ -36,7 +31,7 @@ struct PowerInfoBarView: View {
                     .accessibilityHidden(true)
                 if let value {
                     Text(value)
-                        .font(.system(size: 13, weight: panelBoldText ? .semibold : .regular, design: .rounded))
+                        .font(.system(size: 14, weight: panelBoldText ? .bold : .semibold))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -52,16 +47,12 @@ struct PowerInfoBarView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // The card surface is shared with the battery details flow diagram and
-        // follows the panel background (glass / material / solid) through the
-        // environment, so the two "charger input" cards never drift apart.
-        .panelCardSurface(surface, tint: tint)
+        .padding(.horizontal, 3)
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 
@@ -98,17 +89,6 @@ struct PowerInfoBarView: View {
         case .batteryDischarging: return .orange
         case .batteryIdle: return .secondary
         case .system: return .blue
-        }
-    }
-
-    /// Only the two neutral plug cards take the silver surface; the coloured
-    /// rails keep their own tint wash at the shared opacities.
-    static func surface(for kind: PowerInfoBarKind) -> PowerCardSurface {
-        switch kind {
-        case .input: return .silver(.connected)
-        case .inputDisconnected: return .silver(.disconnected)
-        case .batteryCharging, .batteryDischarging, .batteryIdle, .system:
-            return .tint(fillOpacity: 0.18, strokeOpacity: 0.3)
         }
     }
 }

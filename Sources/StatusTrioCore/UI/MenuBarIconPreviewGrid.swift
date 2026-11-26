@@ -2,28 +2,16 @@ import AppKit
 import Foundation
 import SwiftUI
 
-/// The real four-ring strip (CPU, GPU, RAM, SSD) shared by the menu-bar design
-/// preview and the status panel. It renders the app's actual ring scene and a
-/// real metric per arc, so both surfaces stay pixel-identical.
+/// Shared live values for the ring preview and status panel columns.
 struct HardwareRingStrip: View {
     @ObservedObject var hardware: HardwareMonitorObservable
     let colors: [HardwareMonitorMetric: IconRGBA]
     /// Colour of the SSD ring arc. SSD usage comes from the disk-capacity query,
     /// not a sampled metric, so it is passed here instead of in `colors`.
     var diskColor: IconRGBA = HardwareRingColorConfiguration.solidStateDriveColor
-    /// When true each ring is wrapped in its own glass card (status panel).
-    var carded: Bool = false
-    /// Opens the matching detail page when a carded ring is tapped. Nil keeps the
-    /// cards non-interactive (design preview).
+    var showsMetricColumns = false
     var onSelectSlot: ((HardwareDetailKind) -> Void)? = nil
-    /// Which rings to draw, in order. In carded mode the visible cards share the
-    /// full width in equal columns, so two take half each and three take a third
-    /// each. Card height and ring diameter stay fixed as in the four-up layout;
-    /// the ring is centred inside its (wider) card.
     var visibleSlots: [HardwareRingSlot] = HardwareRingSlot.allCases
-    /// Carded mode lifts the top percentage by this many points for optical
-    /// centring inside the arc's top opening; other surfaces keep 0.
-    static let cardedTopTextAdjustment: CGFloat = -3
     /// When false the live rings snap to each sample instead of tweening. The
     /// status panel refreshes as often as every second, and a 0.55 s tween per
     /// update kept the display link busy almost continuously on Debug builds.
@@ -40,8 +28,8 @@ struct HardwareRingStrip: View {
     /// 0–50%, right half 50–100%) instead of the gap absorbing it (#375).
     var splitGapProgress: Bool = false
     /// Whether the SSD ring's top percentage pools selected external volumes
-    /// with the internal disk. Only the carded (status panel) SSD card shows the
-    /// external total footer; the menu-bar strip stays internal-only.
+    /// with the internal disk. Only the status panel SSD column shows the
+    /// external total; the menu-bar strip stays internal-only.
     var ssdIncludeExternalInPercent: Bool = false
     /// Mount paths of external volumes the user ticked to include in the total.
     var ssdSelectedExternalPaths: Set<String> = []
@@ -55,29 +43,20 @@ struct HardwareRingStrip: View {
     /// card can show the selected external total without per-frame filesystem
     /// work.
     @State private var externalVolumes: [DiskVolumeReading] = []
-    /// Pointer-enter glow so a clickable glass card reads as interactive
-    /// (matches the keep-awake capsule in QuickActionsCardView).
-    @State private var hoveredSlot: HardwareRingSlot?
-    /// Card strategy and appearance, so the solid branch can substitute the
-    /// neutral hardware hover / rim instead of the glass white overlay.
-    @Environment(\.panelCardSurfaceStyle) private var panelCardStyle
-
     private var snapshot: HardwareMetricsSnapshot { hardware.snapshot }
 
     var body: some View {
         Group {
-            if carded {
-                // Keep a fixed four-column card width; the visible cards centre and
-                // never grow when one is hidden.
-                HardwareRingRowLayout(spacing: 6, referenceCount: HardwareRingSlot.allCases.count) {
+            if showsMetricColumns {
+                HardwareMetricColumnLayout() {
                     ForEach(visibleSlots) { slot in
-                        interactiveCard(slot)
+                        buildMetricColumn(slot)
                     }
                 }
             } else {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(visibleSlots) { slot in
-                        ringBase(slot, topAdjustment: 0)
+                        ringBase(slot)
                             .frame(maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fit)
                     }
@@ -106,11 +85,8 @@ struct HardwareRingStrip: View {
             }
     }
 
-    /// The ring scene for one slot, with the carded-mode top-text fix. `cardedSSD`
-    /// turns the SSD card into the two-line footer layout (internal value above,
-    /// selected external total below).
-    private func ringBase(_ slot: HardwareRingSlot, topAdjustment: CGFloat, cardedSSD: Bool = false) -> some View {
-        let spec = spec(for: slot, cardedSSD: cardedSSD)
+    private func ringBase(_ slot: HardwareRingSlot) -> some View {
+        let spec = spec(for: slot)
         return AnimatedSceneIcon(
             label: slot.label,
             top: spec.top,
@@ -118,7 +94,6 @@ struct HardwareRingStrip: View {
             centerScale: spec.centerScale,
             color: spec.color,
             progress: spec.progress,
-            topTextVerticalAdjustment: topAdjustment,
             animatesProgress: animatesProgress,
             splitGapProgress: splitGapProgress,
             footerPrimary: spec.footerPrimary,
@@ -128,47 +103,58 @@ struct HardwareRingStrip: View {
         .animation(animatesProgress ? .easeOut(duration: 0.35) : nil, value: spec.progress)
     }
 
-    /// One ring wrapped in its own card (status panel). Glass and material keep
-    /// the shared silver surface; the opaque solid branch gets the neutral
-    /// hardware surface with a palette-driven hover fill.
-    private func ringCard(_ slot: HardwareRingSlot, hovered: Bool = false) -> some View {
-        ringBase(slot, topAdjustment: Self.cardedTopTextAdjustment, cardedSSD: slot == .ssd)
-            .padding(5)
-            .hardwareMonitorCardSurface(.silver(.connected), cornerRadius: 13, hovered: hovered)
-    }
-
-    /// Carded ring plus pointer-enter glow and detail tap. Non-interactive when
-    /// no callback is supplied (design preview).
     @ViewBuilder
-    private func interactiveCard(_ slot: HardwareRingSlot) -> some View {
+    private func buildMetricColumn(_ slot: HardwareRingSlot) -> some View {
+        let value = spec(for: slot, includesExternalNote: slot == .ssd)
         if let onSelectSlot {
             Button { onSelectSlot(Self.detailKind(for: slot)) } label: {
-                ringCard(slot, hovered: hoveredSlot == slot)
-                    .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                buildColumnLabel(slot, value: value)
             }
-            .buttonStyle(.plain)
-            .overlay {
-                if panelCardStyle != .solid {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.white.opacity(hoveredSlot == slot ? 0.06 : 0))
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay {
-                if panelCardStyle != .solid {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .strokeBorder(Color.white.opacity(hoveredSlot == slot ? 0.22 : 0), lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
-            }
-            .onHover { inside in
-                if inside { hoveredSlot = slot }
-                else if hoveredSlot == slot { hoveredSlot = nil }
-            }
+            .buttonStyle(StatusPanelPressStyle())
             .accessibilityLabel(slot.label)
+            .accessibilityValue([value.center, value.top, value.footerNote].compactMap { $0 }.joined(separator: ", "))
         } else {
-            ringCard(slot)
+            buildColumnLabel(slot, value: value)
         }
+    }
+
+    private func buildColumnLabel(_ slot: HardwareRingSlot, value: RingSlotSpec) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(slot.label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+            buildMetricValue(slot, text: value.center)
+                .tracking(-0.45)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(height: 23, alignment: .leading)
+            HardwareDetailProgressBar(fraction: value.progress,
+                                      tint: IconAppearanceColorConversion.color(from: value.color))
+            HStack(spacing: 2) {
+                Text(value.top)
+                    .layoutPriority(1)
+                if let note = value.footerNote { Text(note) }
+            }
+            .font(.system(size: 10, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func buildMetricValue(_ slot: HardwareRingSlot, text: String) -> Text {
+        let large = Font.system(size: 18, weight: .semibold)
+        if (slot == .ram || slot == .ssd), text.hasSuffix("GB") {
+            return Text(verbatim: String(text.dropLast(2))).font(large)
+                + Text(verbatim: " GB").font(.system(size: 11, weight: .semibold))
+        }
+        return Text(verbatim: text).font(large)
     }
 
     private static func detailKind(for slot: HardwareRingSlot) -> HardwareDetailKind {
@@ -196,7 +182,7 @@ struct HardwareRingStrip: View {
         var footerNote: String? = nil
     }
 
-    private func spec(for slot: HardwareRingSlot, cardedSSD: Bool = false) -> RingSlotSpec {
+    private func spec(for slot: HardwareRingSlot, includesExternalNote: Bool = false) -> RingSlotSpec {
         switch slot {
         case .cpu:
             let useTemperature = temperatureMonitoringEnabled && cpuCenterContent == .temperature
@@ -241,7 +227,7 @@ struct HardwareRingStrip: View {
                 topText = combined.topText
                 progress = combined.progress
             }
-            let externalNote: String? = (cardedSSD && external.total > 0)
+            let externalNote: String? = (includesExternalNote && external.total > 0)
                 ? "+" + HardwareDetailFormat.compactDisk(Double(external.total)) : nil
             return RingSlotSpec(top: topText, center: internalValue.centerText, progress: progress,
                                 color: diskColor, centerScale: fittedCenterScale(internalValue.centerText, base: 0.8),

@@ -1,10 +1,7 @@
 // Modified for Status Trio Slim.
 import SwiftUI
 
-/// The status-panel hardware summary: four independent glass cards for the
-/// CPU/GPU/RAM/SSD rings, and one compact single-line info bar underneath for
-/// download / upload / average fan / disk I/O. Colours stay on the rings; the
-/// cards are neutral silver glass like the battery power cards.
+/// Hardware readings in a single overview module.
 struct HardwareMonitorSummaryView: View {
     @ObservedObject var model: HardwareMonitorObservable
     var metricColors: [HardwareMonitorMetric: IconRGBA] = [:]
@@ -27,9 +24,6 @@ struct HardwareMonitorSummaryView: View {
     var cpuRingCenterContent: HardwareRingCenterContent = .temperature
     var gpuRingCenterContent: HardwareRingCenterContent = .temperature
     var hardwareTemperatureMonitoringEnabled: Bool = true
-    /// Split each ring's progress across the top gap (left half 0–50%, right
-    /// half 50–100%) so the percentage in the gap never hides progress (#375).
-    var hardwareRingSplitGapProgress: Bool = false
     /// Bottom info-bar metrics the user kept enabled.
     var summaryMetrics: Set<HardwareSummaryMetric> = Set(HardwareSummaryMetric.allCases)
 
@@ -45,9 +39,9 @@ struct HardwareMonitorSummaryView: View {
     }
 
     private func buildContent(items: [HardwareSummaryMetricPresentation]) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 3) {
             if showsRings, !ringSlots.isEmpty {
-                HardwareRingStrip(hardware: model, colors: metricColors, diskColor: diskColor, carded: true,
+                HardwareRingStrip(hardware: model, colors: metricColors, diskColor: diskColor, showsMetricColumns: true,
                                   onSelectSlot: onOpenHardwareDetail,
                                   visibleSlots: ringSlots,
                                   animatesProgress: false,
@@ -56,21 +50,25 @@ struct HardwareMonitorSummaryView: View {
                                   cpuCenterContent: cpuRingCenterContent,
                                   gpuCenterContent: gpuRingCenterContent,
                                   temperatureMonitoringEnabled: hardwareTemperatureMonitoringEnabled,
-                                  splitGapProgress: hardwareRingSplitGapProgress,
                                   ssdIncludeExternalInPercent: ssdIncludeExternalInPercent,
                                   ssdSelectedExternalPaths: ssdSelectedExternalPaths)
             }
             if !items.isEmpty {
-                CompactSummaryInfoBar(items: items) { metric in
-                    switch metric {
-                    case .download, .upload: onOpenHardwareDetail?(.network)
-                    case .disk: onOpenHardwareDetail?(.disk)
-                    case .fan: onOpenHardwareDetail?(.fan)
+                CompactSummaryInfoBar(items: items, onSelect: onOpenHardwareDetail.map { open in
+                    { metric in
+                        let kind: HardwareDetailKind = switch metric {
+                        case .download, .upload: .network
+                        case .disk: .disk
+                        case .fan: .fan
+                        }
+                        open(kind)
                     }
-                }
+                })
             }
         }
-        .padding(.vertical, 1)
+        .padding(.horizontal, 7)
+        .padding(.vertical, items.isEmpty || showsRings && !ringSlots.isEmpty ? 8 : 3)
+        .modifier(StatusPanelSurface(cornerRadius: 22, glassAnchor: .hardware))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(localization.string(.hardwareMonitorTitle))
     }
@@ -81,24 +79,14 @@ struct CompactSummaryInfoBar: View {
     let items: [HardwareSummaryMetricPresentation]
     var onSelect: ((HardwareSummaryMetric) -> Void)? = nil
 
-    @State private var hoveredMetric: HardwareSummaryMetric?
-    @Environment(\.panelCardSurfaceStyle) private var panelCardStyle
-
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.metric) { index, item in
-                if index > 0 {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.06))
-                        .frame(width: 1, height: 14)
-                }
+        HStack(spacing: 1) {
+            ForEach(items, id: \.metric) { item in
                 cell(item)
                     .frame(maxWidth: .infinity)
             }
         }
         .frame(height: HardwareSummaryMetricCell.barHeight)
-        .hardwareMonitorCardSurface(.silver(.disconnected), cornerRadius: 10)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     @ViewBuilder
@@ -106,24 +94,13 @@ struct CompactSummaryInfoBar: View {
         if let onSelect {
             Button { onSelect(item.metric) } label: {
                 HardwareSummaryMetricCell(item: item)
-                    .padding(.horizontal, 4)
-                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .padding(.horizontal, 3)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(panelCardStyle == .solid
-                          ? Color.primary.opacity(hoveredMetric == item.metric ? 0.06 : 0)
-                          : Color.white.opacity(hoveredMetric == item.metric ? 0.08 : 0))
-                    .allowsHitTesting(false)
-            }
-            .onHover { inside in
-                if inside { hoveredMetric = item.metric }
-                else if hoveredMetric == item.metric { hoveredMetric = nil }
-            }
+            .buttonStyle(StatusPanelPressStyle())
         } else {
             HardwareSummaryMetricCell(item: item)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 3)
         }
     }
 }
@@ -144,7 +121,7 @@ struct HardwareSummaryMetricCell: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text(item.valueText)
-                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.primary)
                 .opacity(item.isStale ? 0.45 : 1)
                 .lineLimit(1)

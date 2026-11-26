@@ -61,17 +61,6 @@ final class StatusBarController: NSObject {
         return presentedByHover ? .pin : .close
     }
 
-    /// The side detail window follows the summary's frame through layout
-    /// notifications. A summary drop animation would make it chase and jitter,
-    /// so that mode uses one shared fade for both windows instead.
-    static func resolvedRevealStyle(
-        _ requested: AnchoredStatusPanel.RevealStyle,
-        sideDetailsEnabled: Bool
-    ) -> AnchoredStatusPanel.RevealStyle {
-        guard requested == .hoverDrop, sideDetailsEnabled else { return requested }
-        return .hoverFade
-    }
-
     private let statusItem: NSStatusItem
     private let popover = AnchoredStatusPanel()
     /// The attached detail window shown when "show details alongside" is on.
@@ -885,7 +874,7 @@ final class StatusBarController: NSObject {
                 of: button,
                 preferredEdge: .minY,
                 activatesApplication: false,
-                revealStyle: .hoverDrop,
+                revealStyle: .hoverFade,
                 presentedByHover: true
             )
         } else {
@@ -897,7 +886,7 @@ final class StatusBarController: NSObject {
                 of: anchor,
                 preferredEdge: .minY,
                 activatesApplication: false,
-                revealStyle: .hoverDrop,
+                revealStyle: .hoverFade,
                 presentedByHover: true
             )
         }
@@ -934,22 +923,27 @@ final class StatusBarController: NSObject {
             self?.pinHoverPresentedPopover()
         }
         detailPanel.onClose = { [weak self] in
-            guard let self, !self.isDetailPanelClosing else { return }
+            guard let self, !self.isDetailPanelClosing, !self.isPopoverClosing else { return }
             // Escape in the detail window ends the detail page, not the group,
             // and returns focus to the summary it came from.
             self.panelViewModel.showSummaryPage()
             if self.popover.isShown { self.popover.makeKey() }
         }
         popover.onUnhandledEscape = { [weak self] in
-            guard let self, self.detailPanel.isShown else { return false }
-            self.detailPanel.performClose(nil)
+            guard let self else { return false }
+            if self.detailPanel.isShown {
+                self.detailPanel.performClose(nil)
+                return true
+            }
+            guard self.panelViewModel.isShowingDetailPage else { return false }
+            self.panelViewModel.showSummaryPage()
             return true
         }
         // A restored side detail fades in together with the summary so the
         // group reads as one surface instead of two windows taking turns.
         popover.onRevealBegin = { [weak self] in
             guard let self else { return }
-            let duration: TimeInterval = self.activeRevealStyle == .fade ? 0.08 : 0.18
+            let duration: TimeInterval = self.activeRevealStyle.duration
             self.detailPanel.revealDetail(duration: duration)
         }
 
@@ -1057,7 +1051,6 @@ final class StatusBarController: NSObject {
                 openLocationSettings: { self.handleOpenLocationSettings() },
                 openBluetoothSettings: { self.handleOpenBluetoothSettings() },
                 openBluetoothPermissionSettings: { self.handleOpenBluetoothPermissionSettings() },
-                openSettings: { self.handleOpenSettings() },
                 openSoundSettings: { self.handleOpenSoundSettings() },
                 openSoundInputSettings: { self.handleOpenSoundInputSettings() },
                 openDisplaySettings: { self.handleOpenDisplaySettings() },
@@ -1087,14 +1080,14 @@ final class StatusBarController: NSObject {
         if !popover.isShown, reopenSuppression.shouldSuppressReopen(at: Date()) {
             return
         }
-        guard popoverToggleGate.shouldAccept(at: Date()) else { return }
+        guard !isPopoverClosing, popoverToggleGate.shouldAccept(at: Date()) else { return }
         guard let button = statusItem.button else { return }
         switch Self.statusItemClickAction(
             isShown: popover.isShown,
             presentedByHover: popoverPresentedByHover
         ) {
         case .close:
-            closePopover()
+            closePopover(animated: true)
         case .pin:
             // Issue #355: a click while the panel is merely hover-shown adopts
             // the normal click presentation instead of closing it.
@@ -1119,7 +1112,7 @@ final class StatusBarController: NSObject {
             isPopoverClosing: isPopoverClosing
         ) {
         case .close:
-            closePopover()
+            closePopover(animated: true)
         case .ignore:
             break
         case .open:
@@ -1312,20 +1305,13 @@ final class StatusBarController: NSObject {
         panelViewModel.setDetailPresentation(
             settings.showsPanelDetailsAlongside ? .alongside : .inline
         )
-        // With the side detail visible, a summary frame animation would make
-        // the detail chase it through layout notifications; use one shared fade
-        // so the two windows stay in step (#355).
-        let effectiveRevealStyle = Self.resolvedRevealStyle(
-            revealStyle,
-            sideDetailsEnabled: settings.showsPanelDetailsAlongside
-        )
-        activeRevealStyle = effectiveRevealStyle
+        activeRevealStyle = revealStyle
         popover.show(
             relativeTo: rect,
             of: view,
             preferredEdge: preferredEdge,
             dockInset: dockInset,
-            revealStyle: effectiveRevealStyle
+            revealStyle: revealStyle
         )
         // The popover's backing window only exists once it has been shown, and
         // without a Spaces behavior it stays on this app's desktop Space while
@@ -1472,17 +1458,20 @@ final class StatusBarController: NSObject {
             .store(in: &popoverWindowFocusCancellables)
     }
 
-    private func closePopover() {
+    private func closePopover(animated: Bool = false) {
         guard !isPopoverClosing else { return }
         isPopoverClosing = true
-        // Whole-group close keeps the route so the reopen preference can restore
-        // it; the detail window must go first so focus never lands on it.
-        if detailPanel.isShown {
-            isDetailPanelClosing = true
-            detailPanel.performClose(nil)
-            isDetailPanelClosing = false
+        if animated, popover.isShown {
+            detailPanel.dismissWithFade()
+            popover.dismissWithFade()
+        } else {
+            if detailPanel.isShown {
+                isDetailPanelClosing = true
+                detailPanel.performClose(nil)
+                isDetailPanelClosing = false
+            }
+            popover.performClose(nil)
         }
-        popover.performClose(nil)
         // The panel's close is synchronous. If it was already off screen the
         // panel intentionally posts no close callback, so never leave the gate
         // stuck closed for the next shortcut/toggle.

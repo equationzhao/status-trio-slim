@@ -102,53 +102,66 @@ enum HardwareDetailFormat {
     }
 }
 
-/// One glass card shared by every detail page, so the five pages keep one
-/// visual system and stay neutral-silver like the summary cards.
 struct HardwareDetailCard<Content: View>: View {
+    var showsGlassSurface = true
+    var onBack: (() -> Void)?
+    var hasControls = false
     @ViewBuilder var content: () -> Content
+    @Environment(\.statusPanelUsesGlass) private var usesGlass
+    @Environment(\.statusPanelDetailHost) private var isDetailHost
+    @Environment(\.statusPanelDetailGlassAnchor) private var detailGlassAnchor
+    @EnvironmentObject private var localization: Localization
 
-    var body: some View {
-        content()
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .hardwareMonitorCardSurface(.silver(.connected), cornerRadius: 13)
+    private let cornerRadius: CGFloat = 22
+
+    private var backLabel: String {
+        localization.string(isDetailHost ? .commonCloseDetail : .commonBack)
     }
-}
 
-/// A labelled value with an optional thin progress bar.
-struct HardwareDetailMetricCard: View {
-    let label: String
-    let value: String
-    var tertiary: String? = nil
-    var progress: Double? = nil
-    var progressTint: Color = .accentColor
-    var valueSize: CGFloat = 20
-
-    var body: some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(label)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(value)
-                    .font(.system(size: valueSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                if let tertiary {
-                    Text(tertiary)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+    @ViewBuilder var body: some View {
+        let cardContent = content()
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if let onBack {
+            if hasControls {
+                cardContent.background {
+                    buildBackButton(action: onBack) { Color.clear }
+                        .accessibilityLabel(backLabel)
                 }
-                if let progress {
-                    HardwareDetailProgressBar(fraction: progress, tint: progressTint)
-                }
+            } else {
+                buildBackButton(action: onBack) { cardContent }
+                    .accessibilityHint(backLabel)
             }
+        } else {
+            applySurface(to: cardContent, isInteractive: false)
+        }
+    }
+
+    private func buildBackButton<Label: View>(
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            applySurface(to: label(), isInteractive: true)
+                .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+        }
+        .buttonStyle(StatusPanelPressStyle(
+            cornerRadius: cornerRadius,
+            usesNativeGlassFeedback: showsGlassSurface,
+            glassAnchor: detailGlassAnchor
+        ))
+    }
+
+    @ViewBuilder
+    private func applySurface<Label: View>(to label: Label, isInteractive: Bool) -> some View {
+        if usesGlass && !showsGlassSurface {
+            label
+        } else {
+            label.modifier(StatusPanelSurface(
+                cornerRadius: cornerRadius,
+                isInteractive: isInteractive,
+                glassAnchor: isInteractive ? detailGlassAnchor : nil
+            ))
         }
     }
 }
@@ -158,18 +171,17 @@ struct HardwareDetailProgressBar: View {
     var tint: Color = .accentColor
 
     @Environment(\.panelCardSurfaceStyle) private var cardStyle
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(HardwareMonitorCardSurface.progressTrackColor(cardStyle: cardStyle, scheme: scheme))
+                Capsule().fill(Color.primary.opacity(cardStyle == .solid ? 0.16 : 0.12))
                 Capsule()
                     .fill(tint.opacity(0.85))
                     .frame(width: max(0, min(1, fraction)) * geometry.size.width)
             }
         }
-        .frame(height: 5)
+        .frame(height: 3)
         .accessibilityHidden(true)
     }
 }
@@ -203,31 +215,31 @@ struct HardwareCPUCoreCard: View {
     var compact: Bool = false
 
     var body: some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(group.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                    if !compact {
-                        Spacer(minLength: 4)
-                        Text("\(coresLabel) \(HardwareDetailFormat.integer(group.count))")
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(group.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+                if !compact {
+                    Spacer(minLength: 4)
+                    Text("\(coresLabel) \(HardwareDetailFormat.integer(group.count))")
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text(HardwareDetailFormat.percent(group.average))
-                    .font(.system(size: valueSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                HStack(spacing: 3) {
-                    if !compact {
-                        Text(frequencyLabel)
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Text(HardwareDetailFormat.frequency(group.frequency))
-                        .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-                }
-                .lineLimit(1).minimumScaleFactor(0.7)
-                HardwareDetailProgressBar(fraction: (group.average ?? 0) / 100, tint: group.tint)
             }
+            Text(HardwareDetailFormat.percent(group.average))
+                .font(.system(size: valueSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+            HStack(spacing: 3) {
+                if !compact {
+                    Text(frequencyLabel)
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Text(HardwareDetailFormat.frequency(group.frequency))
+                    .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            HardwareDetailProgressBar(fraction: (group.average ?? 0) / 100, tint: group.tint)
         }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

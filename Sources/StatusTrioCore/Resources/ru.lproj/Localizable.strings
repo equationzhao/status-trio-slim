@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "Показывает мощность входа, батареи и системы под модулем батареи при открытой панели. По умолчанию выключено.";
 "settings.battery.energyRefreshInterval" = "Интервал фонового сбора";
 "settings.battery.energyRefreshInterval.description" = "Используется при закрытой панели. Страница сведений об аккумуляторе по-прежнему обновляется каждые 5 секунд.";
+"battery.power.flow.title" = "Поток мощности";
 "battery.power.input" = "От зарядки";
 "battery.power.source.battery" = "Аккумулятор";
 "battery.power.charging" = "В батарею";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "Сеть";
 "hardware.detail.title.disk" = "Диск";
 "hardware.detail.back" = "Монитор оборудования";
-"hardware.detail.openActivityMonitor" = "Открыть Мониторинг системы";
 "app.forceQuit.action" = "Принудительно завершить %@";
 "app.forceQuit.confirmTitle" = "Принудительно завершить %@?";
 "app.forceQuit.confirmMessage" = "Несохранённые изменения могут быть потеряны.";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "Суперъядра";
 "hardware.detail.otherCores" = "Другие ядра";
 "hardware.detail.fanCount" = "Вентиляторы";
+"hardware.detail.fanMaximum" = "Макс. скорость";
 "hardware.detail.fanIndex" = "Вентилятор %d";
 "hardware.detail.temperatures" = "Температуры";
 "hardware.detail.fanUnavailable" = "Скорость вентилятора недоступна";

@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "面板開啟時，在電池模組下方顯示輸入、電池、系統功耗。預設關閉。";
 "settings.battery.energyRefreshInterval" = "背景取樣間隔";
 "settings.battery.energyRefreshInterval.description" = "面板關閉時依此間隔取樣；開啟電池詳細資料後仍每 5 秒重新整理。";
+"battery.power.flow.title" = "電源流向";
 "battery.power.input" = "充電器輸入";
 "battery.power.source.battery" = "電池";
 "battery.power.charging" = "充入電池";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "網路";
 "hardware.detail.title.disk" = "磁碟";
 "hardware.detail.back" = "硬體監控";
-"hardware.detail.openActivityMonitor" = "打開活動監視器";
 "app.forceQuit.action" = "強制退出 %@";
 "app.forceQuit.confirmTitle" = "強制退出 %@？";
 "app.forceQuit.confirmMessage" = "未儲存的變更可能會遺失。";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "超級核心";
 "hardware.detail.otherCores" = "其他核心";
 "hardware.detail.fanCount" = "風扇數量";
+"hardware.detail.fanMaximum" = "最高轉速";
 "hardware.detail.fanIndex" = "風扇 %d";
 "hardware.detail.temperatures" = "溫度";
 "hardware.detail.fanUnavailable" = "無法讀取風扇轉速";

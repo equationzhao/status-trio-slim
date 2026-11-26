@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "يعرض طاقة الدخل والبطارية والنظام أسفل وحدة البطارية أثناء فتح اللوحة. معطّل افتراضيًا.";
 "settings.battery.energyRefreshInterval" = "الفاصل الزمني لأخذ العينات في الخلفية";
 "settings.battery.energyRefreshInterval.description" = "يُستخدم عندما تكون اللوحة مغلقة. تستمر صفحة تفاصيل البطارية في التحديث كل 5 ثوانٍ.";
+"battery.power.flow.title" = "تدفق الطاقة";
 "battery.power.input" = "دخل الشاحن";
 "battery.power.source.battery" = "البطارية";
 "battery.power.charging" = "إلى البطارية";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "الشبكة";
 "hardware.detail.title.disk" = "القرص";
 "hardware.detail.back" = "مراقب الأجهزة";
-"hardware.detail.openActivityMonitor" = "فتح مراقبة النشاط";
 "app.forceQuit.action" = "فرض إنهاء %@";
 "app.forceQuit.confirmTitle" = "هل تريد فرض إنهاء %@؟";
 "app.forceQuit.confirmMessage" = "قد تُفقد التغييرات غير المحفوظة.";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "أنوية فائقة";
 "hardware.detail.otherCores" = "أنوية أخرى";
 "hardware.detail.fanCount" = "المراوح";
+"hardware.detail.fanMaximum" = "السرعة القصوى";
 "hardware.detail.fanIndex" = "المروحة %d";
 "hardware.detail.temperatures" = "درجات الحرارة";
 "hardware.detail.fanUnavailable" = "سرعة المروحة غير متاحة";

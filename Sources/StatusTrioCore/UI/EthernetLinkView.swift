@@ -10,18 +10,13 @@ struct EthernetLinkView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            NavigationBackRow(
-                accessibilityLabel: localization.string(.commonBack),
-                title: state.title,
-                action: onBack
-            )
-
-            PanelDetailRowsView(
-                detailRows: state.rows,
-                leadingInset: 26,
-                onCopyValue: onCopyValue
-            )
-            .font(.caption)
+            HardwareDetailCard(onBack: onBack, hasControls: true) {
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusPanelDetailTitle(title: state.title)
+                    PanelDetailRowsView(detailRows: state.rows, onCopyValue: onCopyValue)
+                        .font(.caption)
+                }
+            }
 
             Divider()
             VStack(alignment: .leading, spacing: 6) {

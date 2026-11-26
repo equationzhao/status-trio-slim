@@ -81,6 +81,40 @@ final class BatteryDetailsLayoutTests: XCTestCase {
         }
     }
 
+    func testPowerRibbonsJoinTheirCardsAndFollowMeasuredShares() throws {
+        let state = BatteryPowerFlowState(
+            input: .init(label: "Input", value: "28.12 W", watts: 28.12, kind: .input),
+            destinations: [
+                .init(label: "Battery", value: "0.00 W", watts: 0, kind: .charging),
+                .init(label: "Display", value: "4.56 W", watts: 4.56, kind: .display),
+                .init(label: "System", value: "23.56 W", watts: 23.56, kind: .system),
+            ]
+        )
+        let layout = PowerFlowCardGeometry(state: state)
+        let frames = layout.makeFrames(width: 302)
+        let source = try XCTUnwrap(frames.source)
+        let shares = state.destinations.map { state.flowFraction(for: $0) }
+        let ribbons = layout.makeRibbons(source: source, destinations: frames.destinations, shares: shares)
+
+        XCTAssertEqual(ribbons.map(\.destinationIndex), [1, 2])
+        let display = try XCTUnwrap(ribbons.first)
+        let system = try XCTUnwrap(ribbons.last)
+        XCTAssertEqual(system.startWidth / display.startWidth, 23.56 / 4.56, accuracy: 0.01)
+        XCTAssertLessThan(display.start.y + display.startWidth / 2, system.start.y - system.startWidth / 2)
+        for ribbon in ribbons {
+            let destination = frames.destinations[ribbon.destinationIndex]
+            XCTAssertEqual(ribbon.start.x, source.maxX)
+            XCTAssertEqual(ribbon.end, CGPoint(x: destination.minX, y: destination.midY))
+            XCTAssertLessThanOrEqual(ribbon.endWidth, destination.height - 2 * PowerFlowCardGeometry.cornerRadius)
+        }
+
+        let withoutInput = PowerFlowCardGeometry(state: .init(input: nil, destinations: state.destinations))
+        let destinationOnlyFrames = withoutInput.makeFrames(width: 302)
+        XCTAssertEqual(destinationOnlyFrames.destinations.map(\.width), [302, 302, 302])
+        XCTAssertTrue(withoutInput.makeRibbons(source: nil, destinations: destinationOnlyFrames.destinations,
+                                              shares: shares).isEmpty)
+    }
+
     func testBatteryDetailsShowChargeToFullAboveTheSettingsActions() async throws {
         let hidden = try await render(language: .english, available: true, connected: true)
         let available = try await render(
@@ -109,11 +143,12 @@ final class BatteryDetailsLayoutTests: XCTestCase {
     func testBatteryActionGlyphsShareTheSummaryVisualCenter() async throws {
         let probe = try await renderSummaryActionProbe()
         let actions = probe.trailingGlyphRects(count: 3, minimumX: 200)
-        XCTAssertEqual(actions.count, 1)
-        let leaf = try XCTUnwrap(actions.first)
-        let contentCenter = try XCTUnwrap(probe.glyphCenterY(from: 14 + 24 + 10, to: leaf.minX - 10))
-        let leafCenter = try XCTUnwrap(probe.glyphCenterY(in: leaf))
-        XCTAssertEqual(leafCenter, contentCenter, accuracy: 0.25)
+        XCTAssertEqual(actions.count, 2)
+        let chevron = try XCTUnwrap(actions.first)
+        let leaf = try XCTUnwrap(actions.last)
+        let rowCenter = try XCTUnwrap(probe.glyphCenterY(from: 48, to: chevron.minX - 6))
+        XCTAssertEqual(try XCTUnwrap(probe.glyphCenterY(in: chevron)), rowCenter, accuracy: 0.75)
+        XCTAssertEqual(try XCTUnwrap(probe.glyphCenterY(in: leaf)), rowCenter, accuracy: 0.75)
     }
 
     func testFullPowerFlowAndApplicationListFitLightAndDarkPanels() async throws {
@@ -145,8 +180,7 @@ final class BatteryDetailsLayoutTests: XCTestCase {
             onOpenBatteryDetails: {},
             lowPowerMode: LowPowerModeController(initialIsLowPowerMode: lowPower),
             showsLowPowerToggle: lowPower,
-            highPowerMode: observesHighPower ? HighPowerModeController() : nil,
-            isConnectedToPower: false
+            highPowerMode: observesHighPower ? HighPowerModeController() : nil
         )
             .padding(14)
             .frame(width: 330)

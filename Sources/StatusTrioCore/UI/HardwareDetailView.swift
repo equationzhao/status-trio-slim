@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// One unified system-monitor detail page for CPU / GPU / memory / network / disk.
-/// All five share the header, card, trend chart and history buffer; only the
-/// per-kind bodies differ.
+/// The live hardware detail pages share navigation and trend presentation.
 struct HardwareDetailView: View {
     let kind: HardwareDetailKind
     @ObservedObject var hardware: HardwareMonitorObservable
@@ -16,6 +14,7 @@ struct HardwareDetailView: View {
     var diskRingColor: IconRGBA = HardwareRingColorConfiguration.solidStateDriveColor
     /// The visible page's ranked list; nil keeps offscreen previews static.
     var topApps: TopAppsObservable? = nil
+    var onTopAppsVisibilityChanged: (Bool) -> Void
     /// User-editable broadband caps, used as the network chart's full scale.
     var downloadCapMbps: Double = SettingsStore.defaultHardwareDownloadCapMbps
     var uploadCapMbps: Double = SettingsStore.defaultHardwareUploadCapMbps
@@ -23,11 +22,9 @@ struct HardwareDetailView: View {
     var networkChartFixedScale: Bool = false
     /// Detail-chart history window from the user's 1–5 minute setting.
     var historyWindowSeconds: TimeInterval = HardwareDetailHistoryStore.window
-    /// Opens the system Activity Monitor from the header shortcut. Injectable so
-    /// tests can observe the tap without launching the app.
-    var openActivityMonitor: () -> Void = { ActivityMonitorShortcut.open() }
 
     @EnvironmentObject private var localization: Localization
+    @State private var showsAppRanking = false
     @StateObject private var history: HardwareDetailHistoryStore
 
     init(kind: HardwareDetailKind, hardware: HardwareMonitorObservable,
@@ -35,24 +32,24 @@ struct HardwareDetailView: View {
          metricColors: [HardwareMonitorMetric: IconRGBA] = [:],
          diskRingColor: IconRGBA = HardwareRingColorConfiguration.solidStateDriveColor,
          topApps: TopAppsObservable? = nil,
+         onTopAppsVisibilityChanged: @escaping (Bool) -> Void = { _ in },
          downloadCapMbps: Double = SettingsStore.defaultHardwareDownloadCapMbps,
          uploadCapMbps: Double = SettingsStore.defaultHardwareUploadCapMbps,
          networkChartFixedScale: Bool = false,
          historyWindowSeconds: TimeInterval = HardwareDetailHistoryStore.window,
-         previewHistory: [HardwareDetailHistoryPoint]? = nil,
-         openActivityMonitor: @escaping () -> Void = { ActivityMonitorShortcut.open() }) {
+         previewHistory: [HardwareDetailHistoryPoint]? = nil) {
         self.kind = kind
         _hardware = ObservedObject(wrappedValue: hardware)
         self.onBack = onBack
         self.metricColors = metricColors
         self.diskRingColor = diskRingColor
         self.topApps = topApps
+        self.onTopAppsVisibilityChanged = onTopAppsVisibilityChanged
         self.downloadCapMbps = downloadCapMbps
         self.uploadCapMbps = uploadCapMbps
         self.networkChartFixedScale = networkChartFixedScale
         self.historyWindowSeconds = historyWindowSeconds
         self.previewHistory = previewHistory
-        self.openActivityMonitor = openActivityMonitor
         _history = StateObject(wrappedValue: HardwareDetailHistoryStore(seriesCount: kind.historySeriesCount,
                                                                         seeded: previewHistory,
                                                                         historyWindow: historyWindowSeconds))
@@ -62,15 +59,25 @@ struct HardwareDetailView: View {
     private var now: Date { Date() }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            NavigationBackRow(accessibilityLabel: localization.string(.hardwareDetailBack),
-                              title: localization.string(kind.titleKey),
-                              action: onBack) {
-                activityMonitorButton
-            }
+        VStack(alignment: .leading, spacing: 13) {
             content
             if let topApps, let metric = kind.topAppMetric {
-                TopAppsListView(metric: metric, observable: topApps)
+                let title = localization.string(metric == .memory ? .hardwareDetailTopAppsMemoryTitle : .hardwareDetailTopAppsTitle)
+                Button {
+                    showsAppRanking.toggle()
+                    onTopAppsVisibilityChanged(showsAppRanking)
+                } label: {
+                    Label(title, systemImage: showsAppRanking ? "chevron.down" : "chevron.forward")
+                        .font(.caption.weight(.medium))
+                        .padding(.vertical, 3)
+                        .padding(.trailing, 6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(StatusPanelPressStyle())
+                .padding(.horizontal, 4)
+                if showsAppRanking {
+                    TopAppsListView(metric: metric, observable: topApps)
+                }
             }
         }
         .onAppear {
@@ -81,20 +88,10 @@ struct HardwareDetailView: View {
                           seedRows: hardware.historyRowsForDetail,
                           seedMetricIDs: kind.historyMetricIDs)
         }
-        .onDisappear { history.stop() }
-    }
-
-    /// Header shortcut that opens the system Activity Monitor. Only the hardware
-    /// pages carry it; battery, Wi-Fi and other detail pages do not.
-    private var activityMonitorButton: some View {
-        Button(action: openActivityMonitor) {
-            PanelActionGlyph(systemName: "waveform.path.ecg", size: PanelSummaryActionMetrics.actionSlot)
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
+        .onDisappear {
+            history.stop()
+            if showsAppRanking { onTopAppsVisibilityChanged(false) }
         }
-        .buttonStyle(.plain)
-        .help(localization.string(.hardwareDetailOpenActivityMonitor))
-        .accessibilityLabel(localization.string(.hardwareDetailOpenActivityMonitor))
     }
 
     @ViewBuilder
@@ -111,32 +108,25 @@ struct HardwareDetailView: View {
 
     // MARK: - CPU
 
+    private static let logicalCoreCount = ProcessInfo.processInfo.processorCount
+    private static let startupTopology = CPUReader.resolveTopology(coreCount: logicalCoreCount)
+
     private var cpuContent: some View {
         let detail = snapshot.cpuDetail
+        let topology = detail?.topology ?? Self.startupTopology
         let usage = detail?.usage ?? snapshot[.cpuUsage].value
         let temperature = snapshot[.cpuTemperature].value
-        return VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(localization.string(.hardwareDetailTotalUsage))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Text(HardwareDetailFormat.percent(usage))
-                            .font(.system(size: 22, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    HardwareDetailProgressBar(fraction: (usage ?? 0) / 100, tint: accentColor)
-                    HStack(spacing: 0) {
-                        topMetric(localization.string(.hardwareDetailTemperature),
-                                  HardwareDetailFormat.temperature(temperature))
-                        verticalDivider
-                        topMetric(localization.string(.hardwareDetailLogicalCores),
-                                  HardwareDetailFormat.integer(detail?.coreCount))
-                    }
+        return VStack(alignment: .leading, spacing: 13) {
+            buildHero(.hardwareDetailTotalUsage, value: HardwareDetailFormat.percent(usage),
+                     fraction: (usage ?? 0) / 100) {
+                HStack(alignment: .top, spacing: 9) {
+                    topMetric(localization.string(.hardwareDetailTemperature),
+                              HardwareDetailFormat.temperature(temperature))
+                    topMetric(localization.string(.hardwareDetailLogicalCores),
+                              HardwareDetailFormat.integer(detail?.coreCount ?? Self.logicalCoreCount))
                 }
             }
-            HardwareCPUCoreGroupRow(groups: coreGroups(detail),
+            HardwareCPUCoreGroupRow(groups: coreGroups(detail, topology: topology),
                                     coresLabel: localization.string(.hardwareDetailCores),
                                     frequencyLabel: localization.string(.hardwareDetailEstimatedFrequency))
             #if DEBUG
@@ -144,27 +134,25 @@ struct HardwareDetailView: View {
             #endif
             trendCard(title: localization.string(.hardwareDetailUsageTrend),
                       scale: .percent)
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 6) {
-                    HardwareDetailRow(label: localization.string(.hardwareDetailUser),
-                                      value: HardwareDetailFormat.percent(detail?.breakdown.user))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailSystem),
-                                      value: HardwareDetailFormat.percent(detail?.breakdown.system))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailIdle),
-                                      value: HardwareDetailFormat.percent(detail?.breakdown.idle))
-                    divider
-                    HardwareDetailRow(label: localization.string(.hardwareDetailComposition),
-                                      value: coreComposition(detail?.topology))
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                HardwareDetailRow(label: localization.string(.hardwareDetailUser),
+                                  value: HardwareDetailFormat.percent(detail?.breakdown.user))
+                HardwareDetailRow(label: localization.string(.hardwareDetailSystem),
+                                  value: HardwareDetailFormat.percent(detail?.breakdown.system))
+                HardwareDetailRow(label: localization.string(.hardwareDetailIdle),
+                                  value: HardwareDetailFormat.percent(detail?.breakdown.idle))
+                HardwareDetailRow(label: localization.string(.hardwareDetailComposition),
+                                  value: coreComposition(topology))
             }
+            .padding(.horizontal, 4)
         }
     }
 
     /// One group per core class the topology actually reports. A machine with
     /// only efficiency cores shows one card, M1–M4 show two, and a topology
     /// with super cores shows three.
-    private func coreGroups(_ detail: CPUDetailReading?) -> [HardwareCPUCoreGroup] {
-        guard let topology = detail?.topology, topology.isRecognized else { return [] }
+    private func coreGroups(_ detail: CPUDetailReading?, topology: CPUCoreTopology?) -> [HardwareCPUCoreGroup] {
+        guard let topology, topology.isRecognized else { return [] }
         var groups: [HardwareCPUCoreGroup] = []
         if topology.superCoreCount > 0 {
             groups.append(HardwareCPUCoreGroup(
@@ -266,42 +254,27 @@ struct HardwareDetailView: View {
         let detail = snapshot.gpuDetail
         let usage = detail?.usage ?? snapshot[.gpuUsage].value
         let temperature = snapshot[.gpuTemperature].value
-        return VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(localization.string(.hardwareDetailUsage))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Text(HardwareDetailFormat.percent(usage))
-                            .font(.system(size: 22, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    HardwareDetailProgressBar(fraction: (usage ?? 0) / 100, tint: accentColor)
-                    HStack(spacing: 0) {
-                        topMetric(localization.string(.hardwareDetailTemperature),
-                                  HardwareDetailFormat.temperature(temperature))
-                        verticalDivider
-                        topMetric(localization.string(.hardwareDetailDevice),
-                                  detail?.deviceName ?? snapshot[.gpuUsage].sensorLabel ?? HardwareDetailFormat.dash)
-                    }
+        return VStack(alignment: .leading, spacing: 13) {
+            buildHero(.hardwareDetailUsage, value: HardwareDetailFormat.percent(usage),
+                     fraction: (usage ?? 0) / 100) {
+                HStack(alignment: .top, spacing: 9) {
+                    topMetric(localization.string(.hardwareDetailTemperature),
+                              HardwareDetailFormat.temperature(temperature))
+                    topMetric(localization.string(.hardwareDetailDevice),
+                              detail?.deviceName ?? snapshot[.gpuUsage].sensorLabel ?? HardwareDetailFormat.dash)
                 }
             }
             trendCard(title: localization.string(.hardwareDetailUsageTrend),
                       scale: .percent)
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 6) {
-                    HardwareDetailRow(label: localization.string(.hardwareDetailRenderer),
-                                      value: HardwareDetailFormat.percent(detail?.rendererUtilization))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailTiler),
-                                      value: HardwareDetailFormat.percent(detail?.tilerUtilization))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailGPUMemory),
-                                      value: HardwareDetailFormat.memoryBytes(detail?.inUseSystemMemoryBytes))
-                    divider
-                    HardwareDetailRow(label: localization.string(.hardwareDetailDevice),
-                                      value: detail?.deviceName ?? HardwareDetailFormat.dash)
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                HardwareDetailRow(label: localization.string(.hardwareDetailRenderer),
+                                  value: HardwareDetailFormat.percent(detail?.rendererUtilization))
+                HardwareDetailRow(label: localization.string(.hardwareDetailTiler),
+                                  value: HardwareDetailFormat.percent(detail?.tilerUtilization))
+                HardwareDetailRow(label: localization.string(.hardwareDetailGPUMemory),
+                                  value: HardwareDetailFormat.memoryBytes(detail?.inUseSystemMemoryBytes))
             }
+            .padding(.horizontal, 4)
         }
     }
 
@@ -310,46 +283,32 @@ struct HardwareDetailView: View {
     private var memoryContent: some View {
         let detail = snapshot.memoryDetail
         let percent = detail?.percent ?? snapshot[.memoryUsage].value
-        return VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(localization.string(.hardwareDetailUsage))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Text(HardwareDetailFormat.percent(percent))
-                            .font(.system(size: 22, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                    }
-                    HardwareDetailProgressBar(fraction: (percent ?? 0) / 100, tint: accentColor)
-                    HStack(spacing: 0) {
-                        topMetric(localization.string(.hardwareDetailUsed),
-                                  HardwareDetailFormat.memoryBytes(detail?.usedBytes))
-                        verticalDivider
-                        topMetric(localization.string(.hardwareDetailTotal),
-                                  HardwareDetailFormat.memoryBytes(detail?.totalBytes))
-                    }
+        return VStack(alignment: .leading, spacing: 13) {
+            buildHero(.hardwareDetailUsage, value: HardwareDetailFormat.percent(percent),
+                     fraction: (percent ?? 0) / 100) {
+                HStack(alignment: .top, spacing: 9) {
+                    topMetric(localization.string(.hardwareDetailUsed),
+                              HardwareDetailFormat.memoryBytes(detail?.usedBytes))
+                    topMetric(localization.string(.hardwareDetailTotal),
+                              HardwareDetailFormat.memoryBytes(detail?.totalBytes))
+                    topMetric(localization.string(.hardwareDetailPressure), pressureText(detail?.pressure))
                 }
             }
             trendCard(title: localization.string(.hardwareDetailUsageTrend),
                       scale: .percent)
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 6) {
-                    HardwareDetailRow(label: localization.string(.hardwareDetailAppMemory),
-                                      value: HardwareDetailFormat.memoryBytes(detail?.appBytes))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailWired),
-                                      value: HardwareDetailFormat.memoryBytes(detail?.wiredBytes))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailCompressed),
-                                      value: HardwareDetailFormat.memoryBytes(detail?.compressedBytes))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailCached),
-                                      value: HardwareDetailFormat.memoryBytes(detail?.cachedBytes))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailSwapUsed),
-                                      value: HardwareDetailFormat.memoryBytes(detail?.swapUsedBytes))
-                    divider
-                    HardwareDetailRow(label: localization.string(.hardwareDetailPressure),
-                                      value: pressureText(detail?.pressure))
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                HardwareDetailRow(label: localization.string(.hardwareDetailAppMemory),
+                                  value: HardwareDetailFormat.memoryBytes(detail?.appBytes))
+                HardwareDetailRow(label: localization.string(.hardwareDetailWired),
+                                  value: HardwareDetailFormat.memoryBytes(detail?.wiredBytes))
+                HardwareDetailRow(label: localization.string(.hardwareDetailCompressed),
+                                  value: HardwareDetailFormat.memoryBytes(detail?.compressedBytes))
+                HardwareDetailRow(label: localization.string(.hardwareDetailCached),
+                                  value: HardwareDetailFormat.memoryBytes(detail?.cachedBytes))
+                HardwareDetailRow(label: localization.string(.hardwareDetailSwapUsed),
+                                  value: HardwareDetailFormat.memoryBytes(detail?.swapUsedBytes))
             }
+            .padding(.horizontal, 4)
         }
     }
 
@@ -368,33 +327,29 @@ struct HardwareDetailView: View {
         let detail = snapshot.networkDetail
         let download = detail?.downloadBytesPerSecond ?? snapshot[.networkDownload].value
         let upload = detail?.uploadBytesPerSecond ?? snapshot[.networkUpload].value
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
-                coloredMetricCard(title: localization.string(.hardwareDetailDownload),
-                                  value: HardwareDetailFormat.rate(download),
+        return VStack(alignment: .leading, spacing: 13) {
+            HardwareDetailCard(onBack: onBack) {
+                VStack(alignment: .leading, spacing: 6) {
+                    detailTitle
+                    HStack(alignment: .top, spacing: 13) {
+                        buildRate(.hardwareDetailDownload, value: download, icon: "arrow.down",
                                   color: metricColor(.downloadSpeed))
-                coloredMetricCard(title: localization.string(.hardwareDetailUpload),
-                                  value: HardwareDetailFormat.rate(upload),
+                        buildRate(.hardwareDetailUpload, value: upload, icon: "arrow.up",
                                   color: metricColor(.uploadSpeed))
+                    }
+                }
             }
             trendCard(title: localization.string(.hardwareDetailSpeedTrend),
                       scale: .auto)
-            HardwareDetailCard {
-                VStack(alignment: .leading, spacing: 6) {
-                    HardwareDetailRow(label: localization.string(.hardwareDetailInterfaces),
-                                      value: interfaceText(detail?.interfaces))
-                    divider
-                    HardwareDetailRow(label: localization.string(.hardwareDetailDownload),
-                                      value: HardwareDetailFormat.rate(download))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailUpload),
-                                      value: HardwareDetailFormat.rate(upload))
-                    divider
-                    HardwareDetailRow(label: localization.string(.hardwareDetailSessionDownload),
-                                      value: HardwareDetailFormat.bytes(detail?.sessionReceivedBytes))
-                    HardwareDetailRow(label: localization.string(.hardwareDetailSessionUpload),
-                                      value: HardwareDetailFormat.bytes(detail?.sessionSentBytes))
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                HardwareDetailRow(label: localization.string(.hardwareDetailInterfaces),
+                                  value: interfaceText(detail?.interfaces))
+                HardwareDetailRow(label: localization.string(.hardwareDetailSessionDownload),
+                                  value: HardwareDetailFormat.bytes(detail?.sessionReceivedBytes))
+                HardwareDetailRow(label: localization.string(.hardwareDetailSessionUpload),
+                                  value: HardwareDetailFormat.bytes(detail?.sessionSentBytes))
             }
+            .padding(.horizontal, 4)
         }
     }
 
@@ -415,23 +370,25 @@ struct HardwareDetailView: View {
 
     private var fanContent: some View {
         let fan = FanDetailPresentation(snapshot: snapshot)
-        return VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard {
-                HStack(spacing: 0) {
-                    topMetric(localization.string(.hardwareDetailFanCount),
-                              fan.fanCount.map { HardwareDetailFormat.integer($0) }
-                                  ?? HardwareDetailFormat.dash)
-                    verticalDivider
-                    topMetric(localization.string(.hardwareMonitorFanAverage),
-                              HardwareDetailFormat.rpm(fan.averageRPM))
+        let maximum = fan.rows.compactMap(\.maxRPM).max()
+        return VStack(alignment: .leading, spacing: 13) {
+            buildHero(.hardwareMonitorFanAverage, value: HardwareDetailFormat.rpm(fan.averageRPM),
+                      fraction: maximum.flatMap { maxRPM in
+                          guard maxRPM > 0, let average = fan.averageRPM else { return nil }
+                          return average / maxRPM
+                      }) {
+                HStack(alignment: .top, spacing: 9) {
+                    topMetric(localization.string(.hardwareDetailFanCount), HardwareDetailFormat.integer(fan.fanCount))
+                    if let maximum {
+                        topMetric(localization.string(.hardwareDetailFanMaximum), HardwareDetailFormat.rpm(maximum))
+                    }
                 }
             }
             if fan.rows.isEmpty {
-                HardwareDetailCard {
-                    Text(localization.string(fan.isFanless ? .hardwareMonitorFanless : .hardwareDetailFanUnavailable))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                Text(localization.string(fan.isFanless ? .hardwareMonitorFanless : .hardwareDetailFanUnavailable))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 3)
             } else {
                 fanCards(fan.rows.map { row in
                     FanItem(index: row.index,
@@ -470,43 +427,39 @@ struct HardwareDetailView: View {
     }
 
     private func fanCard(_ fan: FanItem, valueSize: CGFloat = 22) -> some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(fan.title)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(HardwareDetailFormat.rpm(fan.rpm))
-                    .font(.system(size: valueSize, weight: .semibold, design: .rounded))
+        VStack(alignment: .leading, spacing: 6) {
+            Text(fan.title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(HardwareDetailFormat.rpm(fan.rpm))
+                .font(.system(size: valueSize, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .opacity(fan.availability == .stale ? 0.5 : 1)
+            if let maxRPM = fan.maxRPM, maxRPM > 0 {
+                HardwareDetailProgressBar(fraction: (fan.rpm ?? 0) / maxRPM, tint: metricColor(.fan))
+                Text("0 – \(Int(maxRPM.rounded())) RPM")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
-                    .opacity(fan.availability == .stale ? 0.5 : 1)
-                if let maxRPM = fan.maxRPM, maxRPM > 0 {
-                    HardwareDetailProgressBar(fraction: (fan.rpm ?? 0) / maxRPM, tint: metricColor(.fan))
-                    Text("0 – \(Int(maxRPM.rounded())) RPM")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
             }
         }
+        .padding(.horizontal, 3)
     }
 
     private var temperatureCard: some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(localization.string(.hardwareDetailTemperatures))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                HardwareDetailRow(label: localization.string(.hardwareMonitorTemperature),
-                                  value: HardwareDetailFormat.temperature(snapshot[.cpuTemperature].value))
-                divider
-                HardwareDetailRow(label: localization.string(.hardwareMonitorGPUTemperature),
-                                  value: HardwareDetailFormat.temperature(snapshot[.gpuTemperature].value))
-                divider
-                HardwareDetailRow(label: localization.string(.hardwareMonitorBatteryTemperature),
-                                  value: HardwareDetailFormat.temperature(snapshot[.batteryTemperature].value))
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(localization.string(.hardwareDetailTemperatures))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            HardwareDetailRow(label: localization.string(.hardwareMonitorTemperature),
+                              value: HardwareDetailFormat.temperature(snapshot[.cpuTemperature].value))
+            HardwareDetailRow(label: localization.string(.hardwareMonitorGPUTemperature),
+                              value: HardwareDetailFormat.temperature(snapshot[.gpuTemperature].value))
+            HardwareDetailRow(label: localization.string(.hardwareMonitorBatteryTemperature),
+                              value: HardwareDetailFormat.temperature(snapshot[.batteryTemperature].value))
         }
+        .padding(.horizontal, 4)
     }
 
     // MARK: - Disk
@@ -516,77 +469,79 @@ struct HardwareDetailView: View {
         let capacity = detail?.capacity
         let volumes = detail?.volumes ?? []
         let speeds = detail?.volumeSpeeds ?? [:]
-        return VStack(alignment: .leading, spacing: 12) {
-            if volumes.isEmpty {
-                capacitySummaryCard(capacity)
+        return VStack(alignment: .leading, spacing: 13) {
+            if let first = volumes.first {
+                HardwareDetailCard(onBack: onBack) {
+                    volumeRow(first, speed: speeds[first.mountPath], isPrimary: true)
+                }
             } else {
-                volumeList(volumes, speeds: speeds)
+                buildHero(.hardwareDetailFreeSpace, value: HardwareDetailFormat.bytes(capacity?.freeBytes),
+                          fraction: capacity?.usedFraction) {
+                    HStack(alignment: .top, spacing: 9) {
+                        topMetric(localization.string(.hardwareDetailTotal), HardwareDetailFormat.bytes(capacity?.totalBytes))
+                        topMetric(localization.string(.hardwareDetailUsage), HardwareDetailFormat.fractionPercent(capacity?.usedFraction))
+                    }
+                }
+            }
+            HardwareDetailCard {
+                HStack(alignment: .top, spacing: 13) {
+                    buildRate(.hardwareDetailReadSpeed, value: detail?.readBytesPerSecond ?? snapshot[.diskRead].value,
+                              icon: "arrow.down", color: accentColor)
+                    buildRate(.hardwareDetailWriteSpeed, value: detail?.writeBytesPerSecond ?? snapshot[.diskWrite].value,
+                              icon: "arrow.up", color: accentColor)
+                }
+            }
+            ForEach(volumes.dropFirst()) { volume in
+                volumeRow(volume, speed: speeds[volume.mountPath])
+                    .padding(.horizontal, 4)
             }
         }
     }
 
-    /// Fallback summary for hosts (and offscreen previews) where per-volume data
-    /// is unavailable; mirrors the old single-volume card.
-    private func capacitySummaryCard(_ capacity: DiskCapacityReading?) -> some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(localization.string(.hardwareDetailFreeSpace))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(HardwareDetailFormat.bytes(capacity?.freeBytes))
-                        .font(.system(size: 22, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                }
-                HardwareDetailProgressBar(fraction: capacity?.usedFraction ?? 0, tint: accentColor)
-                HStack(spacing: 0) {
-                    topMetric(localization.string(.hardwareDetailTotal),
-                              HardwareDetailFormat.bytes(capacity?.totalBytes))
-                    verticalDivider
-                    topMetric(localization.string(.hardwareDetailUsage),
-                              HardwareDetailFormat.fractionPercent(capacity?.usedFraction))
-                }
-            }
-        }
-    }
-
-    /// Every mounted volume, one row each: name plus an external badge, the
-    /// available/total on the right, and a used-space bar tinted by free space.
-    private func volumeList(_ volumes: [DiskVolumeReading],
-                            speeds: [String: DiskThroughputReading]) -> some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(volumes.enumerated()), id: \.element.id) { index, volume in
-                    volumeRow(volume, speed: speeds[volume.mountPath])
-                    if index < volumes.count - 1 { divider }
-                }
-            }
-        }
-    }
-
-    private func volumeRow(_ volume: DiskVolumeReading, speed: DiskThroughputReading?) -> some View {
+    private func volumeRow(_ volume: DiskVolumeReading, speed: DiskThroughputReading?,
+                           isPrimary: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(volume.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                if isPrimary {
+                    VStack(alignment: .leading, spacing: 0) {
+                        detailTitle
+                        Text(volume.name)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                } else {
+                    Text(volume.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
                 if volume.isExternal {
                     Text(localization.string(.hardwareDetailDiskExternal))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Text(localization.format(.hardwareDetailDiskAvailable,
-                                         HardwareDetailFormat.bytes(volume.freeBytes),
-                                         HardwareDetailFormat.bytes(volume.totalBytes)))
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(volume.freeFraction <= 0.10 ? Color.red : Color.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                if isPrimary {
+                    Text(HardwareDetailFormat.fractionPercent(volume.usedFraction))
+                        .font(.system(size: 25, weight: .semibold))
+                        .monospacedDigit()
+                } else {
+                    buildVolumeCapacity(volume)
+                }
             }
             HardwareDetailProgressBar(fraction: volume.usedFraction, tint: volumeTint(volume))
+            if isPrimary {
+                HStack {
+                    buildVolumeCapacity(volume)
+                    Spacer(minLength: 5)
+                    if let fileSystem = volume.fileSystem {
+                        Text(fileSystem.uppercased())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
             if let speed {
                 HStack(spacing: 10) {
                     Label(HardwareDetailFormat.rate(speed.readBytesPerSecond), systemImage: "arrow.down")
@@ -604,7 +559,16 @@ struct HardwareDetailView: View {
                     + HardwareDetailFormat.rate(speed.writeBytesPerSecond))
             }
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private func buildVolumeCapacity(_ volume: DiskVolumeReading) -> some View {
+        Text(localization.format(.hardwareDetailDiskAvailable,
+                                 HardwareDetailFormat.bytes(volume.freeBytes),
+                                 HardwareDetailFormat.bytes(volume.totalBytes)))
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(volume.freeFraction <= 0.10 ? Color.red : Color.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 
     /// Free-space severity tint: red at 10% free or less, orange at 20% or less,
@@ -616,6 +580,10 @@ struct HardwareDetailView: View {
     }
 
     // MARK: - Shared pieces
+
+    private var detailTitle: some View {
+        StatusPanelDetailTitle(title: localization.string(kind.titleKey))
+    }
 
     private func topMetric(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -629,25 +597,47 @@ struct HardwareDetailView: View {
         .padding(.leading, 2)
     }
 
-    private func coloredMetricCard(title: String, value: String, color: Color) -> some View {
-        HardwareDetailCard {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.subheadline).foregroundStyle(.secondary)
-                Text(value)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(color)
-                    .lineLimit(1).minimumScaleFactor(0.6)
+    private func buildHero<Readings: View>(_ title: LocalizationKey, value: String,
+                                          fraction: Double?, @ViewBuilder readings: @escaping () -> Readings) -> some View {
+        HardwareDetailCard(onBack: onBack) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        detailTitle
+                        Text(localization.string(title))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Text(value)
+                        .font(.system(size: 25, weight: .semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                }
+                if let fraction {
+                    HardwareDetailProgressBar(fraction: fraction, tint: accentColor)
+                }
+                readings()
             }
         }
     }
 
-    private var divider: some View {
-        Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1).padding(.vertical, 1)
-    }
-
-    private var verticalDivider: some View {
-        Rectangle().fill(Color.primary.opacity(0.08)).frame(width: 1, height: 26)
+    private func buildRate(_ title: LocalizationKey, value: Double?, icon: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                Text(localization.string(title)).foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: icon).foregroundStyle(color)
+            }
+            .font(.caption)
+            Text(HardwareDetailFormat.rate(value))
+                .font(.system(size: 21, weight: .semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Colour(s) for the trend chart, taken from the user's hardware-metric
@@ -671,14 +661,16 @@ struct HardwareDetailView: View {
         return IconAppearanceColorConversion.color(from: rgba)
     }
 
-    /// The trend card removes the inner content padding so the chart runs to the
-    /// card edges; the title keeps its own inset and the fill is clipped to the
-    /// rounded card shape.
     private func trendCard(title: String, scale: HardwareDetailChartScale) -> some View {
-        // The chart fills the whole card and the title floats over it, so a
-        // 100% sample reaches the card's top edge instead of stopping under a
-        // separate title row.
-        ZStack(alignment: .topLeading) {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(title)
+                Spacer(minLength: 4)
+                Text(localization.format(.hardwareMonitorHistoryWindowMinutes, Int(history.historyWindow / 60)))
+                    .monospacedDigit()
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
             HardwareDetailHistoryChart(
                 points: history.points, colors: trendColors, scale: scale, now: now,
                 seriesLabels: kind == .network
@@ -695,16 +687,9 @@ struct HardwareDetailView: View {
                     ? [downloadCapMbps * 125_000, uploadCapMbps * 125_000]
                     : [],
                 historyWindow: history.historyWindow)
-            Text(title)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.top, 10)
+                .frame(height: 62)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 78, alignment: .topLeading)
-        .hardwareMonitorCardSurface(.silver(.connected), cornerRadius: 13)
-        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .padding(.horizontal, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
     }

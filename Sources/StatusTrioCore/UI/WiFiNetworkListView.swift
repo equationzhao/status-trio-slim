@@ -30,33 +30,37 @@ struct WiFiNetworkListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            header
-            Toggle(
-                localization.string(.wifiPower),
-                isOn: Binding(
-                    get: { state.powerIsOn },
-                    set: { requested in
-                        // Turning off while associated asks first, unless the
-                        // user turned the confirmation setting off (#305).
-                        if !requested && wifiPowerRequiresConfirmation {
-                            confirmingPowerOff = true
-                        } else {
-                            onSetPower(requested)
+            HardwareDetailCard(onBack: onBack, hasControls: true) {
+                VStack(alignment: .leading, spacing: 8) {
+                    header
+                    Toggle(
+                        localization.string(.wifiPower),
+                        isOn: Binding(
+                            get: { state.powerIsOn },
+                            set: { requested in
+                                // Turning off while associated asks first, unless the
+                                // user turned the confirmation setting off (#305).
+                                if !requested && wifiPowerRequiresConfirmation {
+                                    confirmingPowerOff = true
+                                } else {
+                                    onSetPower(requested)
+                                }
+                            }
+                        )
+                    )
+                    .disabled(!state.canSetPower)
+                    .alert(
+                        localization.string(.wifiPowerOffConfirmTitle),
+                        isPresented: $confirmingPowerOff
+                    ) {
+                        Button(localization.string(.wifiPowerOffConfirmAction), role: .destructive) {
+                            onSetPower(false)
                         }
+                        Button(localization.string(.commonCancel), role: .cancel) {}
+                    } message: {
+                        Text(localization.string(.wifiPowerOffConfirmMessage))
                     }
-                )
-            )
-            .disabled(!state.canSetPower)
-            .alert(
-                localization.string(.wifiPowerOffConfirmTitle),
-                isPresented: $confirmingPowerOff
-            ) {
-                Button(localization.string(.wifiPowerOffConfirmAction), role: .destructive) {
-                    onSetPower(false)
                 }
-                Button(localization.string(.commonCancel), role: .cancel) {}
-            } message: {
-                Text(localization.string(.wifiPowerOffConfirmMessage))
             }
 
             if statusPanelManagesScrolling {
@@ -99,11 +103,8 @@ struct WiFiNetworkListView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 8) {
-            NavigationBackRow(
-                accessibilityLabel: localization.string(.commonBack),
-                title: localization.string(.wifiTitle),
-                action: onBack
-            )
+            StatusPanelDetailTitle(title: localization.string(.wifiTitle))
+            Spacer(minLength: 8)
             Button(action: onRefresh) {
                 PanelActionGlyph(systemName: "arrow.clockwise")
             }

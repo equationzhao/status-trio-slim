@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "Zeigt bei geöffnetem Panel Eingangs-, Batterie- und Systemleistung unter dem Batteriemodul. Standardmäßig aus.";
 "settings.battery.energyRefreshInterval" = "Intervall für Hintergrundmessung";
 "settings.battery.energyRefreshInterval.description" = "Wird bei geschlossenem Panel verwendet. Die Batteriedetailseite wird weiterhin alle 5 Sekunden aktualisiert.";
+"battery.power.flow.title" = "Leistungsfluss";
 "battery.power.input" = "Ladeeingang";
 "battery.power.source.battery" = "Batterie";
 "battery.power.charging" = "Zur Batterie";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "Netzwerk";
 "hardware.detail.title.disk" = "Festplatte";
 "hardware.detail.back" = "Hardware-Monitor";
-"hardware.detail.openActivityMonitor" = "Aktivitätsanzeige öffnen";
 "app.forceQuit.action" = "%@ sofort beenden";
 "app.forceQuit.confirmTitle" = "%@ sofort beenden?";
 "app.forceQuit.confirmMessage" = "Nicht gespeicherte Änderungen gehen möglicherweise verloren.";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "Super-Kerne";
 "hardware.detail.otherCores" = "Andere Kerne";
 "hardware.detail.fanCount" = "Lüfteranzahl";
+"hardware.detail.fanMaximum" = "Max. Drehzahl";
 "hardware.detail.fanIndex" = "Lüfter %d";
 "hardware.detail.temperatures" = "Temperaturen";
 "hardware.detail.fanUnavailable" = "Lüfterdrehzahl nicht verfügbar";

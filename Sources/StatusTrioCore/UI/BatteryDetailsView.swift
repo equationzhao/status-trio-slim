@@ -25,34 +25,36 @@ struct BatteryDetailsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            NavigationBackRow(
-                accessibilityLabel: localization.string(.commonBack),
-                title: state.title,
-                action: onBack
-            )
-            .overlay(alignment: .trailing) {
-                if showsInfoButton {
-                    infoButton
+            HardwareDetailCard(showsGlassSurface: state.powerFlow == nil, onBack: onBack, hasControls: true) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        StatusPanelDetailTitle(title: state.title)
+                        Spacer(minLength: 8)
+                        if showsInfoButton { infoButton }
+                    }
+                    if let powerFlow = state.powerFlow {
+                        BatteryPowerFlowView(state: powerFlow)
+                            .allowsHitTesting(false)
+                    }
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                if let powerFlow = state.powerFlow {
-                    BatteryPowerFlowView(state: powerFlow)
-                }
                 if state.isLoading {
                     Text(localization.string(.batteryDetailsLoading))
                         .foregroundStyle(.secondary)
                 }
                 PanelDetailRowsView(detailRows: detailRows, onCopyValue: onCopyValue)
             }
+            .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .font(.caption)
             .monospacedDigit()
 
             if let ranking = state.energyApps {
-                Divider()
                 HighEnergyAppsView(ranking: ranking)
+                    .padding(8)
+                    .modifier(StatusPanelSurface(cornerRadius: 18))
             }
 
             if chargeToFullNow.showsActionArea {
@@ -75,11 +77,12 @@ struct BatteryDetailsView: View {
         Button {
             showsInfo.toggle()
         } label: {
-            Image(systemName: "exclamationmark.circle")
+            Image(systemName: "info.circle")
                 .font(.system(size: 13, weight: .regular))
-                .contentShape(Rectangle())
+                .frame(width: 32, height: 32)
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(StatusPanelPressStyle(cornerRadius: 16))
         .foregroundStyle(.secondary)
         .accessibilityLabel(localization.string(.batteryDetailsInfo))
         .help(localization.string(.batteryDetailsInfo))

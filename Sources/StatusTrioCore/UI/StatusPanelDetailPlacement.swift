@@ -23,9 +23,9 @@ struct StatusPanelDetailPlacement {
         var maximumHeight: CGFloat { frame.height }
     }
 
-    /// Detail pages keep the status panel's 330 pt width so both surfaces read
-    /// as one unit.
-    static let width: CGFloat = 330
+    static let contentWidth: CGFloat = 320
+    static let contentInset: CGFloat = 26
+    static let width = contentWidth + 2 * contentInset
 
     /// The visual gap between the two windows.
     static let gap: CGFloat = 4

@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "패널을 열면 배터리 모듈 아래에 입력, 배터리, 시스템 전력을 표시합니다. 기본값은 꺼짐입니다.";
 "settings.battery.energyRefreshInterval" = "백그라운드 샘플링 간격";
 "settings.battery.energyRefreshInterval.description" = "패널이 닫혀 있을 때 사용됩니다. 배터리 세부사항 페이지는 계속 5초마다 새로 고칩니다.";
+"battery.power.flow.title" = "전력 흐름";
 "battery.power.input" = "충전기 입력";
 "battery.power.source.battery" = "배터리";
 "battery.power.charging" = "배터리 충전";
@@ -1356,7 +1357,6 @@
 "hardware.detail.title.network" = "네트워크";
 "hardware.detail.title.disk" = "디스크";
 "hardware.detail.back" = "하드웨어 모니터";
-"hardware.detail.openActivityMonitor" = "활성 상태 보기 열기";
 "app.forceQuit.action" = "%@ 강제 종료";
 "app.forceQuit.confirmTitle" = "%@을(를) 강제 종료할까요?";
 "app.forceQuit.confirmMessage" = "저장하지 않은 변경 사항이 손실될 수 있습니다.";
@@ -1370,6 +1370,7 @@
 "hardware.detail.superCores" = "슈퍼 코어";
 "hardware.detail.otherCores" = "기타 코어";
 "hardware.detail.fanCount" = "팬 수";
+"hardware.detail.fanMaximum" = "최대 회전 속도";
 "hardware.detail.fanIndex" = "팬 %d";
 "hardware.detail.temperatures" = "온도";
 "hardware.detail.fanUnavailable" = "팬 속도를 읽을 수 없음";

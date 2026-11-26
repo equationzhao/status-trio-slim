@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "パネルを開いている間、バッテリーモジュールの下に入力・バッテリー・システムの電力を表示します。既定ではオフです。";
 "settings.battery.energyRefreshInterval" = "バックグラウンドサンプリング間隔";
 "settings.battery.energyRefreshInterval.description" = "パネルを閉じている間に使用します。バッテリー詳細ページは引き続き 5 秒ごとに更新されます。";
+"battery.power.flow.title" = "電力の流れ";
 "battery.power.input" = "充電器入力";
 "battery.power.source.battery" = "バッテリー";
 "battery.power.charging" = "バッテリーへ";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "ネットワーク";
 "hardware.detail.title.disk" = "ディスク";
 "hardware.detail.back" = "ハードウェアモニタ";
-"hardware.detail.openActivityMonitor" = "アクティビティモニタを開く";
 "app.forceQuit.action" = "%@ を強制終了";
 "app.forceQuit.confirmTitle" = "%@ を強制終了しますか？";
 "app.forceQuit.confirmMessage" = "保存されていない変更は失われる可能性があります。";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "スーパーコア";
 "hardware.detail.otherCores" = "その他のコア";
 "hardware.detail.fanCount" = "ファン数";
+"hardware.detail.fanMaximum" = "最高回転数";
 "hardware.detail.fanIndex" = "ファン %d";
 "hardware.detail.temperatures" = "温度";
 "hardware.detail.fanUnavailable" = "ファン速度を読み取れません";

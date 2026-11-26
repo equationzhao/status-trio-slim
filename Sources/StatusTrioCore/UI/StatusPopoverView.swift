@@ -20,7 +20,6 @@ struct StatusPopoverView: View {
     /// scrolls itself at the same number the window uses, so the two never
     /// disagree about how tall the panel may get.
     @ObservedObject var layoutMetrics: StatusPanelLayoutMetrics
-    @EnvironmentObject private var localization: Localization
     let requestWiFiNameAccess: () -> Void
     let requestBluetoothAuthorization: () -> Void
     let openWiFiSettings: () -> Void
@@ -29,7 +28,6 @@ struct StatusPopoverView: View {
     let openLocationSettings: () -> Void
     let openBluetoothSettings: () -> Void
     let openBluetoothPermissionSettings: () -> Void
-    let openSettings: () -> Void
     let openSoundSettings: () -> Void
     let openSoundInputSettings: () -> Void
     var openDisplaySettings: () -> Void = {}
@@ -50,11 +48,12 @@ struct StatusPopoverView: View {
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var glassNamespace
+
+    private var usesGlass: Bool { panel.effectivePanelBackgroundStyle == .liquidGlass }
+
     var body: some View {
-        // One scroll surface for every route (#237). The area measures the page
-        // at its natural height and only scrolls once the screen budget cannot
-        // hold it, so a short page still hugs its content. The summary footer
-        // stays outside the scroll view so it is always reachable.
         StatusPanelScrollArea(
             maximumHeight: layoutMetrics.maximumPanelHeight,
             fillsWindow: layoutMetrics.fillsWindow,
@@ -63,52 +62,64 @@ struct StatusPopoverView: View {
             }
         ) {
             routeContent
-                // Inside the panel there must be exactly one scroller. The
-                // detail pages and Bluetooth lists keep their own scroll views
-                // for other hosts, but disable them here.
                 .environment(\.statusPanelManagesScrolling, true)
                 .environment(\.airPodsConversationCache, panel.store.airPodsConversationCache)
                 .environment(\.statusPanelVisibility, layoutMetrics.visibilityPublisher)
         } footer: {
-            if host == .primary, panel.isSummaryVisible {
-                pinnedFooter
-            }
+            EmptyView()
         }
         .environment(\.panelCardSurfaceStyle, PanelCardSurfaceStyle.resolve(panel.effectivePanelBackgroundStyle))
         .environment(\.statusPanelDetailHost, host == .detail)
-        .frame(width: 330)
+        .frame(width: StatusPanelDetailPlacement.width)
+        .background {
+            if usesGlass { StatusPanelContrastWash() }
+        }
+        .environment(\.statusPanelUsesGlass, usesGlass)
         .environment(\.statusPanelBoldTextEnabled, panel.statusPanelBoldTextEnabled)
         .environment(\.statusPanelMediumTextEnabled, panel.statusPanelMediumTextEnabled)
     }
 
-    /// The current route, inset for the panel's fixed width.
-    ///
-    /// The bottom inset is 12pt when the summary's pinned footer follows, which
-    /// reproduces the old in-page `VStack` spacing before the footer's rule.
+    private var visibleRoute: StatusPanelRoute {
+        if host == .primary && panel.detailPresentation == .alongside { return .summary }
+        return panel.route
+    }
+
     private var routeContent: some View {
-        Group {
-            switch host {
-            case .detail:
-                if panel.route != .summary { pageContent }
-            case .primary:
-                if panel.isShowingDetailPage && panel.detailPresentation == .alongside {
-                    summary
-                } else {
-                    pageContent
-                }
+        buildPageStack()
+            .padding(.horizontal, StatusPanelDetailPlacement.contentInset)
+            .padding(.top, 20)
+            .padding(.bottom, 22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func buildPageStack() -> some View {
+        if #available(macOS 26.0, *), usesGlass {
+            GlassEffectContainer(spacing: 0) {
+                pageStack
             }
+        } else {
+            pageStack
         }
-        .padding(.top, host == .detail ? 8 : 14)
-        .padding(.horizontal, 14)
-        .padding(.bottom, routeBottomPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var pageStack: some View {
+        let route = visibleRoute
+        let animates = !reduceMotion && layoutMetrics.isPresented
+        return ZStack(alignment: .topLeading) {
+            pageContent(for: route)
+                .environment(\.statusPanelDetailGlassAnchor, StatusPanelGlassAnchor(route: route))
+                .id(route)
+                .transition(.opacity)
+        }
+        .environment(\.statusPanelGlassNamespace, !reduceMotion && host == .primary ? glassNamespace : nil)
+        .animation(animates ? .interpolatingSpring(mass: 1, stiffness: 634, damping: 50.36) : nil, value: route)
     }
 
     @ViewBuilder
-    private var pageContent: some View {
-        switch panel.route {
+    private func pageContent(for route: StatusPanelRoute) -> some View {
+        switch route {
             case .summary:
-                summary
+                if host == .primary { summary }
             case .battery:
                 BatteryDetailsView(
                     state: panel.batteryDetails,
@@ -160,37 +171,24 @@ struct StatusPopoverView: View {
                                    metricColors: panel.hardwareMonitorMetricColors,
                                    diskRingColor: panel.hardwareDiskRingColor,
                                    topApps: panel.showsHardwareTopApps ? panel.topApps : nil,
+                                   onTopAppsVisibilityChanged: { panel.setTopAppsExpanded($0, for: kind) },
                                    downloadCapMbps: panel.settings.hardwareDownloadCapMbps,
                                    uploadCapMbps: panel.settings.hardwareUploadCapMbps,
                                    networkChartFixedScale: panel.settings.hardwareNetworkChartFixedScale,
                                    historyWindowSeconds: panel.settings.hardwareHistoryWindowSeconds)
-                    // Key the detail page by its kind. The detail window is a
-                    // long-lived host that only swaps `kind` when the user picks
-                    // another metric card in alongside mode, so without a fresh
-                    // identity SwiftUI reuses the previous page's
-                    // `HardwareDetailHistoryStore` (its points, provider and
-                    // series count), painting the other metric's values onto the
-                    // new 0–100% axis. A distinct id forces a clean rebuild.
-                    .id(kind)
         }
-    }
-
-    /// The gap between the route content and the pinned footer. The summary
-    /// keeps 12pt so the footer's rule sits where the old in-page spacing put
-    /// it; an empty summary lets the footer own the whole inset.
-    private var routeBottomPadding: CGFloat {
-        guard host == .primary, panel.isSummaryVisible else { return 14 }
-        return displayedSections.isEmpty ? 0 : 12
     }
 
     private var summary: some View {
         let sections = displayedSections
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 13) {
             ForEach(sections) { section in
-                popupSection(section)
-
-                if section != sections.last {
-                    Divider()
+                if usesGlass, section != .hardwareMonitor, section != .battery {
+                    popupSection(section)
+                        .padding(9)
+                        .modifier(StatusPanelSurface(cornerRadius: 18, glassAnchor: glassAnchor(for: section)))
+                } else {
+                    popupSection(section)
                 }
             }
         }
@@ -212,6 +210,21 @@ struct StatusPopoverView: View {
         .onDisappear { panel.actions.volumeListDisappeared() }
     }
 
+    private func glassAnchor(for section: PopupSection) -> StatusPanelGlassAnchor? {
+        switch section {
+        case .inputSource:
+            return .inputSource
+        case .network:
+            switch panel.network.intent {
+            case .wifiDetails: return .wifi
+            case .wiredDetails: return .ethernet
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+
     /// The summary sections actually rendered: the brightness section is
     /// dropped when every display is hidden, so no empty section or dangling
     /// separator is left behind (#241).
@@ -221,28 +234,6 @@ struct StatusPopoverView: View {
             // Drop the whole keep-awake section when both pills are turned off.
             return panel.settings.showsKeepScreenButton || panel.settings.showsLidSleepButton
         }
-    }
-
-    /// The footer only renders on the summary route, so its rule follows the
-    /// sections that are actually drawn. When every section is hidden the rule
-    /// would otherwise sit over an empty page.
-    private var showsFooterRule: Bool {
-        !displayedSections.isEmpty
-    }
-
-    /// The summary footer, pinned to the panel's bottom edge (#237).
-    private var pinnedFooter: some View {
-        VStack(spacing: 12) {
-            if showsFooterRule {
-                Divider()
-                    .opacity(0.6)
-                    .padding(.vertical, 2)
-            }
-
-            PopoverFooterView(openSettings: openSettings)
-        }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 14)
     }
 
     @ViewBuilder
@@ -257,8 +248,6 @@ struct StatusPopoverView: View {
                 showsLowPowerToggle: panel.settings.controlsLowPowerMode
                     && helper.isReady,
                 highPowerMode: panel.store.highPowerMode,
-                isConnectedToPower:
-                    panel.store.popupSnapshot.battery.isConnectedToPower,
                 chargeToFullNow: panel.summaryChargeToFullNowPresentation,
                 onChargeToFullNow: {
                     panel.actions.requestChargeToFullNow()
@@ -344,9 +333,6 @@ struct StatusPopoverView: View {
                 onOpenKeyboardSettings: openKeyboardSettings
             )
         case .hardwareMonitor:
-            // Fixed compact summary: the existing four rings plus one aligned
-            // four-column data row. Card metric order/colour settings still feed
-            // the ring colours; the summary no longer depends on card metrics.
             HardwareMonitorSummaryView(model: panel.hardwareMonitor,
                                        metricColors: panel.hardwareMonitorMetricColors,
                                        diskColor: panel.hardwareDiskRingColor,
@@ -363,7 +349,6 @@ struct StatusPopoverView: View {
                                        cpuRingCenterContent: panel.cpuRingCenterContent,
                                        gpuRingCenterContent: panel.gpuRingCenterContent,
                                        hardwareTemperatureMonitoringEnabled: panel.hardwareTemperatureMonitoringEnabled,
-                                       hardwareRingSplitGapProgress: panel.hardwareRingSplitGapProgress,
                                        summaryMetrics: panel.enabledHardwareSummaryMetrics)
         }
     }

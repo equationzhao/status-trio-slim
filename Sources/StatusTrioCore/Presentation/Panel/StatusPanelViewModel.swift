@@ -179,6 +179,18 @@ final class StatusPanelViewModel: ObservableObject {
     /// panel's @Published snapshot: a 2-second tick must not re-render other
     /// sections or the icon.
     var hardwareMonitor: HardwareMonitorObservable { store.hardwareMetrics.observable }
+    private var expandedTopAppsKind: HardwareDetailKind?
+
+    func setTopAppsExpanded(_ expanded: Bool, for kind: HardwareDetailKind) {
+        if expanded {
+            guard activeDetailKind == kind else { return }
+            expandedTopAppsKind = kind
+        } else if expandedTopAppsKind == kind {
+            expandedTopAppsKind = nil
+        }
+        updateHardwareMetricsDemand()
+    }
+
     var topApps: TopAppsObservable { store.topApps.observable }
     /// Card tiles in the user's chosen order, filtered to enabled metrics.
     @Published private(set) var hardwareMonitorMetrics: [HardwareMonitorMetric]
@@ -1224,7 +1236,8 @@ final class StatusPanelViewModel: ObservableObject {
         // Only the visible detail page pays for its structured payload and the
         // per-page expensive work (frequency for CPU, session totals for network).
         store.hardwareMetrics.setDetailDemand(detailVisible ? detailKind : nil)
-        store.topApps.setDemand(detailVisible && showsHardwareTopApps ? detailKind?.topAppMetric : nil)
+        let showsAppRanking = detailVisible && showsHardwareTopApps && expandedTopAppsKind == detailKind
+        store.topApps.setDemand(showsAppRanking ? detailKind?.topAppMetric : nil)
         // Background history belongs to the app-lifetime controller, so closing
         // the panel (which stops this view model's subscriptions) cannot kill it.
         let summary = HardwareMetricDemandResolver.PanelSummaryInputs(
@@ -1628,7 +1641,9 @@ final class StatusPanelViewModel: ObservableObject {
             actions.wifiDetailsClosed()
         case .ethernet:
             actions.wiredDetailsClosed()
-        case .inputSource, .hardwareDetail:
+        case .hardwareDetail:
+            expandedTopAppsKind = nil
+        case .inputSource:
             break
         case .summary:
             break

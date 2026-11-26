@@ -985,6 +985,7 @@
 "settings.battery.powerInfoBarDescription" = "Mostra a potência de entrada, da bateria e do sistema abaixo do módulo de bateria com o painel aberto. Desativado por padrão.";
 "settings.battery.energyRefreshInterval" = "Intervalo de amostragem em segundo plano";
 "settings.battery.energyRefreshInterval.description" = "Usado com o painel fechado. A página de detalhes da bateria continua atualizando a cada 5 segundos.";
+"battery.power.flow.title" = "Fluxo de potência";
 "battery.power.input" = "Entrada carregador";
 "battery.power.source.battery" = "Bateria";
 "battery.power.charging" = "Para a bateria";
@@ -1357,7 +1358,6 @@
 "hardware.detail.title.network" = "Rede";
 "hardware.detail.title.disk" = "Disco";
 "hardware.detail.back" = "Monitor de hardware";
-"hardware.detail.openActivityMonitor" = "Abrir Monitor de Atividade";
 "app.forceQuit.action" = "Forçar encerramento de %@";
 "app.forceQuit.confirmTitle" = "Forçar o encerramento de %@?";
 "app.forceQuit.confirmMessage" = "Alterações não salvas podem ser perdidas.";
@@ -1371,6 +1371,7 @@
 "hardware.detail.superCores" = "Núcleos super";
 "hardware.detail.otherCores" = "Outros núcleos";
 "hardware.detail.fanCount" = "Ventoinhas";
+"hardware.detail.fanMaximum" = "Velocidade máx.";
 "hardware.detail.fanIndex" = "Ventoinha %d";
 "hardware.detail.temperatures" = "Temperaturas";
 "hardware.detail.fanUnavailable" = "Velocidade da ventoinha indisponível";

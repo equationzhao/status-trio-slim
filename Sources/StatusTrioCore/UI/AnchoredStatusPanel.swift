@@ -9,14 +9,12 @@ import SwiftUI
 /// to hide it, so the panel is now a borderless `NSPanel` that reproduces the
 /// popover's behaviour itself:
 ///
-/// - a user-selectable background (issue #233): native Liquid Glass on
-///   macOS 26+ (`NSGlassEffectView`), the pre-Tahoe `NSVisualEffectView`
-///   material, or an opaque fill that follows light / dark. Reduce
-///   Transparency always forces the opaque fill;
+/// - a user-selectable background with glass modules on macOS 26+, classic
+///   material, or an opaque fill. Reduce Transparency uses the opaque fill;
 /// - anchored placement with the same edge semantics, gap, screen clamping and
 ///   flip-to-the-other-side fallback as `NSPopover`;
-/// - outside-click dismissal, Escape, app deactivation and the status item's
-///   own toggle all close it.
+/// - outside-click dismissal, app deactivation and the status item toggle.
+///   Escape returns from a detail page or closes the summary.
 ///
 /// The panel keeps `NSWindow.contentViewController` as its content owner so the
 /// controller's five-second retention contract still applies unchanged.
@@ -25,8 +23,6 @@ final class AnchoredStatusPanel: NSPanel {
     static let didCloseNotification = Notification.Name(
         "StatusTrioAnchoredStatusPanelDidClose"
     )
-    static let cornerRadius: CGFloat = 16
-
     /// Called once for every close, on the main actor, after the panel is off
     /// screen. Replaces `NSPopoverDelegate.popoverDidClose(_:)`.
     var onClose: (() -> Void)?
@@ -88,16 +84,16 @@ final class AnchoredStatusPanel: NSPanel {
     var currentDockInset: NSEdgeInsets { dockInset }
     private var showCancellables: Set<AnyCancellable> = []
 
-    /// How the panel first appears. Click/shortcut/Dock keep the historical
-    /// short fade; the hover path (#355) uses a small drop so the panel reads as
-    /// extending out of the menu bar rather than blinking on.
     enum RevealStyle {
         case fade
-        /// Hover with the attached detail window visible: a slightly longer
-        /// fade, shared with the detail, so the two windows stay in step and
-        /// no frame movement can make the detail chase the summary.
         case hoverFade
-        case hoverDrop
+
+        var duration: TimeInterval {
+            switch self {
+            case .fade: 0.19
+            case .hoverFade: 0.14
+            }
+        }
     }
 
     /// Set by `show` between ordering the window in transparent and revealing it
@@ -139,11 +135,6 @@ final class AnchoredStatusPanel: NSPanel {
     /// measurement, the window's own resize, and a screen / Dock / Space change
     /// (issue #259). Each one is applied once, on a later main-actor turn.
     private let layoutUpdateScheduler: StatusPanelLayoutUpdateScheduler
-    /// Drives the detail page's side-window height at 120 Hz instead of the
-    /// AppKit 60 Hz animator, so page switches track the same clock as the
-    /// 120 Hz disclosure lists.
-    private let detailResizeCoordinator = StatusPanelResizeCoordinator()
-    private var detailResizeCancellable: AnyCancellable?
     private lazy var layoutCoordinator = StatusPanelLayoutCoordinator(
         scheduler: layoutUpdateScheduler,
         applyContentSize: { [weak self] size in self?.applyContentSize(size) },
@@ -181,17 +172,13 @@ final class AnchoredStatusPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        hasShadow = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = false
         animationBehavior = .none
         isMovable = false
         isMovableByWindowBackground = false
-        detailResizeCoordinator.duration = 0.16
-        detailResizeCancellable = detailResizeCoordinator.$presentedHeight
-            .dropFirst()
-            .sink { [weak self] height in self?.applyDetailPresentedHeight(height) }
     }
 
     /// A borderless, non-activating panel is only key when it says so.
@@ -215,7 +202,7 @@ final class AnchoredStatusPanel: NSPanel {
     ) {
         layoutMetrics.attachWindow(measurementID: measurementID) { [weak self] height in
             guard let self else { return }
-            self.requestContentSize(NSSize(width: 330, height: height))
+            self.requestContentSize(NSSize(width: StatusPanelDetailPlacement.width, height: height))
         }
         contentHost = hostingController
         hostingController.onLayout = { [weak self, weak hostingController] size in
@@ -297,7 +284,6 @@ final class AnchoredStatusPanel: NSPanel {
         } else {
             orderFrontRegardless()
         }
-        invalidateShadow()
         pendingReveal = true
         pendingRevealStyle = revealStyle
         hasNotifiedReveal = false
@@ -322,30 +308,21 @@ final class AnchoredStatusPanel: NSPanel {
             content.view.layoutSubtreeIfNeeded()
             applyInitialContentSize()
         }
-        alphaValue = wasVisible ? 1 : 0
+        if !wasVisible { alphaValue = 0 }
         layoutMetrics.setPresented(true)
         if avoidsOrderFrontRegardlessForTesting {
             orderFront(nil)
         } else {
             orderFrontRegardless()
         }
-        invalidateShadow()
     }
 
     /// Fades the attached detail in with the same curve as the summary, so a
     /// restored group appears as one surface instead of one window after the
     /// other.
-    func revealDetail(duration: TimeInterval = 0.08) {
-        guard isVisible else { return }
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            alphaValue = 1
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.allowsImplicitAnimation = true
-            self.animator().alphaValue = 1
-        }
+    func revealDetail(duration: TimeInterval = RevealStyle.fade.duration) {
+        guard isVisible, alphaValue < 1 else { return }
+        animateReveal(duration: duration)
     }
 
     /// Hides the attached detail without running the close callback. Used when
@@ -353,15 +330,14 @@ final class AnchoredStatusPanel: NSPanel {
     func hideDetail() {
         guard isVisible else { return }
         detailPlacement = nil
-        detailResizeCoordinator.cancel()
         layoutMetrics.setPresented(false)
+        stopContentMotion()
         orderOut(nil)
     }
 
     /// Runs one runloop turn after `show`, lays the content out once more, applies
-    /// any corrected size while still transparent, and fades the panel in. A
-    /// single, short fade reads as the panel simply appearing, rather than a
-    /// window that lands at one height and then snaps to another.
+    /// any corrected size while still transparent, and reveals the panel
+    /// from its anchor once the window has reached its final bounds.
     private func revealAfterSettling() {
         guard isVisible, pendingReveal else {
             pendingReveal = false
@@ -370,42 +346,23 @@ final class AnchoredStatusPanel: NSPanel {
         pendingReveal = false
         let style = pendingRevealStyle
         pendingRevealStyle = .fade
-        contentViewController?.view.layoutSubtreeIfNeeded()
         applyInitialContentSize()
         notifyRevealBegin()
+        animateReveal(duration: style.duration)
+    }
+
+    private func animateReveal(duration: TimeInterval) {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             alphaValue = 1
             return
         }
-        switch style {
-        case .fade:
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.08
-                context.allowsImplicitAnimation = true
-                self.animator().alphaValue = 1
-            }
-        case .hoverFade:
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                context.allowsImplicitAnimation = true
-                self.animator().alphaValue = 1
-            }
-        case .hoverDrop:
-            // Start a few points higher, nearer the menu-bar icon, and settle
-            // down while fading in. The first frame is still fully transparent,
-            // so the offset never paints a jump.
-            let settledFrame = frame
-            var startFrame = settledFrame
-            startFrame.origin.y += 10
-            setFrame(startFrame, display: false)
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.18
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                context.allowsImplicitAnimation = true
-                self.animator().setFrame(settledFrame, display: true)
-                self.animator().alphaValue = 1
-            }
+        let curve = CAMediaTimingFunction(controlPoints: 0.2, 0.76, 0.27, 1)
+        animateContentMotion(revealing: true, duration: duration, curve: curve)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = curve
+            context.allowsImplicitAnimation = true
+            self.animator().alphaValue = 1
         }
     }
 
@@ -413,6 +370,68 @@ final class AnchoredStatusPanel: NSPanel {
         guard !hasNotifiedReveal else { return }
         hasNotifiedReveal = true
         onRevealBegin?()
+    }
+
+    func dismissWithFade() {
+        guard isVisible else { return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !pendingReveal else {
+            close()
+            return
+        }
+        let duration: TimeInterval = 0.14
+        let curve = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.8, 0.35)
+        animateContentMotion(revealing: false, duration: duration, curve: curve)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = curve
+            context.allowsImplicitAnimation = true
+            animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.isVisible, !self.pendingReveal, self.alphaValue == 0 else { return }
+                self.close()
+            }
+        }
+    }
+
+    private var motionLayer: CALayer? {
+        (contentViewController as? StatusPanelContentViewController)?.motionLayer
+    }
+
+    private func animateContentMotion(revealing: Bool, duration: TimeInterval, curve: CAMediaTimingFunction) {
+        guard let layer = motionLayer else { return }
+        let point: CGPoint
+        if let detailPlacement {
+            point = CGPoint(x: detailPlacement.side == .right ? 0 : 1, y: 0.85)
+        } else if let anchor = currentAnchor() {
+            point = CGPoint(
+                x: min(max((anchor.screenRect.midX - frame.minX) / max(frame.width, 1), 0), 1),
+                y: min(max((anchor.screenRect.midY - frame.minY) / max(frame.height, 1), 0), 1)
+            )
+        } else {
+            point = CGPoint(x: 0.5, y: 1)
+        }
+        let scale: CGFloat = 0.975
+        let tucked = CATransform3DMakeAffineTransform(CGAffineTransform(
+            a: scale, b: 0, c: 0, d: scale,
+            tx: (point.x - layer.anchorPoint.x) * layer.bounds.width * (1 - scale) + (point.x - 0.5) * 12,
+            ty: (point.y - layer.anchorPoint.y) * layer.bounds.height * (1 - scale) + (point.y - 0.5) * 12
+        ))
+        let animation = CABasicAnimation(keyPath: "transform")
+        let current = layer.presentation()?.transform ?? CATransform3DIdentity
+        animation.fromValue = NSValue(caTransform3D: revealing ? tucked : current)
+        animation.toValue = NSValue(caTransform3D: revealing ? CATransform3DIdentity : tucked)
+        animation.duration = duration
+        animation.timingFunction = curve
+        if !revealing {
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
+        }
+        layer.add(animation, forKey: "panelPresentation")
+    }
+
+    private func stopContentMotion() {
+        motionLayer?.removeAnimation(forKey: "panelPresentation")
     }
 
     override func performClose(_ sender: Any?) {
@@ -425,7 +444,6 @@ final class AnchoredStatusPanel: NSPanel {
         guard isVisible else { return }
         layoutMetrics.setPresented(false)
         detailPlacement = nil
-        detailResizeCoordinator.cancel()
         pendingReveal = false
         pendingRevealStyle = .fade
         lockedResizeAnchor = nil
@@ -434,6 +452,7 @@ final class AnchoredStatusPanel: NSPanel {
         layoutCoordinator.invalidate()
         removeShowObservers()
         super.close()
+        stopContentMotion()
         NotificationCenter.default.post(name: Self.didCloseNotification, object: self)
         onClose?()
     }
@@ -498,37 +517,10 @@ final class AnchoredStatusPanel: NSPanel {
                           height: ceil(capped.height * scale) / scale)
         let target = placementFrame(for: size)
         guard target != frame else { return }
-        if detailPlacement != nil, isVisible {
-            // A page switch changes the side window's height. Drive it from the
-            // 120 Hz coordinator so the glass tracks the display instead of the
-            // AppKit animator's 60 Hz clock; contents still snap to their final
-            // layout and only the frame eases.
-            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                detailResizeCoordinator.cancel()
-                setFrame(target, display: false)
-                invalidateShadow()
-            } else {
-                detailResizeCoordinator.retarget(to: size.height, fromHeight: frame.height)
-            }
-        } else {
-            setFrame(target, display: false)
-        }
+        setFrame(target, display: false)
 #if DEBUG
         frameWriteCount += 1
 #endif
-        invalidateShadow()
-    }
-
-    /// Applies one 120 Hz tick of the detail height animation. Only the window
-    /// frame moves; the SwiftUI content is already at its final height.
-    private func applyDetailPresentedHeight(_ height: CGFloat) {
-        guard detailPlacement != nil, isVisible else { return }
-        let target = placementFrame(for: NSSize(width: frame.width, height: height))
-        guard target != frame else { return }
-        setFrame(target, display: false)
-        if detailResizeCoordinator.isAtTarget(height) {
-            invalidateShadow()
-        }
     }
 
     /// The placed frame for a presented height during an animated resize. The
@@ -619,7 +611,7 @@ final class AnchoredStatusPanel: NSPanel {
     }
 
     private func handleWindowResize() {
-        guard isVisible, lockedResizeFrame == nil, !detailResizeCoordinator.isAnimating else { return }
+        guard isVisible, lockedResizeFrame == nil else { return }
         layoutCoordinator.windowDidResize()
     }
 
@@ -658,7 +650,6 @@ final class AnchoredStatusPanel: NSPanel {
 #if DEBUG
         frameWriteCount += 1
 #endif
-        invalidateShadow()
     }
 
     /// Limits a measured content height to the current screen budget (#237).
@@ -990,7 +981,10 @@ final class SolidPanelBackgroundView: NSView {
 /// Hosts the SwiftUI content inside the panel's background.
 @MainActor
 final class StatusPanelContentViewController: NSViewController {
+    private static let classicBackdropMask = makeBackdropMask()
+
     let hostingController: NSViewController
+    var motionLayer: CALayer? { hostingController.view.layer }
 
     /// The user's chosen style. The effective style can differ when Reduce
     /// Transparency forces a solid fill.
@@ -1024,14 +1018,14 @@ final class StatusPanelContentViewController: NSViewController {
     override func loadView() {
         let container = NSView(frame: .zero)
         container.wantsLayer = true
-        // Clip at the window's root as well as at the glass surface. The
-        // glass rounds its own material; it does not round its ancestor's
-        // backing layer or rectangular descendant drawing outside the curve.
-        container.layer?.cornerRadius = AnchoredStatusPanel.cornerRadius
-        container.layer?.masksToBounds = true
         view = container
 
         addChild(hostingController)
+        let content = hostingController.view
+        content.wantsLayer = true
+        content.frame = container.bounds
+        content.autoresizingMask = [.width, .height]
+        container.addSubview(content)
         installBackground(in: container)
     }
 
@@ -1063,87 +1057,78 @@ final class StatusPanelContentViewController: NSViewController {
     }
 
     private func installBackground(in container: NSView) {
-        installedEffectiveStyle = effectiveBackgroundStyle
+        let style = effectiveBackgroundStyle
+        guard installedEffectiveStyle != style else { return }
+        installedEffectiveStyle = style
         backgroundView?.removeFromSuperview()
         backgroundView = nil
-        hostingController.view.removeFromSuperview()
 
-        let background = makeBackgroundView(in: container)
-        background.autoresizingMask = [.width, .height]
-        container.addSubview(background)
-        backgroundView = background
-
-        // The glass path already embedded the hosting view in its own plain
-        // container; every other path hosts the content directly above the
-        // background in `container`.
-        if hostingController.view.superview == nil {
-            hostingController.view.frame = container.bounds
-            hostingController.view.autoresizingMask = [.width, .height]
-            container.addSubview(hostingController.view)
-        }
-    }
-
-    private func makeBackgroundView(in container: NSView) -> NSView {
-        switch effectiveBackgroundStyle {
+        let background: NSView
+        switch style {
         case .liquidGlass:
-            if #available(macOS 26.0, *) {
-                let glass = NSGlassEffectView(frame: container.bounds)
-                glass.style = .regular
-                glass.cornerRadius = AnchoredStatusPanel.cornerRadius
-                // Keep the SwiftUI hosting view one plain container away from
-                // `NSGlassEffectView.contentView`. Assigning the hosting view
-                // directly lets the glass view treat the hosting view's
-                // intrinsic content size as its own and resize/reposition the
-                // panel window whenever a detail page changes the content
-                // height (#183 follow-up).
-                let glassContent = NSView(frame: glass.bounds)
-                glassContent.autoresizingMask = [.width, .height]
-                hostingController.view.frame = glassContent.bounds
-                hostingController.view.autoresizingMask = [.width, .height]
-                glassContent.addSubview(hostingController.view)
-                glass.contentView = glassContent
-                return glass
-            }
-            // Older systems cannot render Liquid Glass; `.resolved` normally
-            // prevents this, but fall back to the classic material if a direct
-            // caller still asks for it.
-            return makeClassicMaterialBackground(in: container)
+            return
         case .classicMaterial:
-            return makeClassicMaterialBackground(in: container)
+            let material = NSVisualEffectView(frame: container.bounds)
+            material.material = .popover
+            material.blendingMode = .behindWindow
+            material.state = .active
+            material.maskImage = Self.classicBackdropMask
+            material.isHidden = Self.classicBackdropMask == nil
+            background = material
         case .solid:
             let solid = SolidPanelBackgroundView(frame: container.bounds)
             solid.wantsLayer = true
-            solid.layer?.cornerRadius = AnchoredStatusPanel.cornerRadius
-            solid.layer?.masksToBounds = true
-            return solid
+            solid.layer?.cornerRadius = 29
+            solid.layer?.cornerCurve = .continuous
+            background = solid
         }
+        background.autoresizingMask = [.width, .height]
+        container.addSubview(background, positioned: .below, relativeTo: hostingController.view)
+        backgroundView = background
     }
 
-    private func makeClassicMaterialBackground(in container: NSView) -> NSView {
-        let effect = NSVisualEffectView(frame: container.bounds)
-        effect.material = .popover
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.wantsLayer = true
-        effect.layer?.cornerRadius = AnchoredStatusPanel.cornerRadius
-        effect.layer?.masksToBounds = true
-        return effect
+    /// Stretch the center and keep the same feather as the window changes size.
+    private static func makeBackdropMask() -> NSImage? {
+        let feather: CGFloat = 36
+        let side = feather * 2 + 2
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: nil, width: Int(side * 2), height: Int(side * 2),
+            bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        let positions: [CGFloat] = [0, 0.25, 0.5, 0.75, 1]
+        let levels: [CGFloat] = [0, 0.16, 0.5, 0.84, 1]
+        func drawFeather(toward end: CGPoint) {
+            let locations = positions.map { $0 * feather / side }
+            let stops = locations + locations.reversed().map { 1 - $0 }
+            let colors = levels + levels.reversed()
+            let components: [CGFloat] = colors.flatMap { level in
+                [0, 0, 0, level]
+            }
+            guard let gradient = CGGradient(
+                colorSpace: colorSpace, colorComponents: components,
+                locations: stops, count: stops.count
+            ) else { return }
+            context.drawLinearGradient(gradient, start: .zero, end: end, options: [])
+        }
+
+        context.scaleBy(x: 2, y: 2)
+        drawFeather(toward: CGPoint(x: side, y: 0))
+        context.setBlendMode(.destinationIn)
+        drawFeather(toward: CGPoint(x: 0, y: side))
+
+        guard let bitmap = context.makeImage() else { return nil }
+        let image = NSImage(cgImage: bitmap, size: NSSize(width: side, height: side))
+        image.capInsets = NSEdgeInsets(top: feather, left: feather, bottom: feather, right: feather)
+        image.resizingMode = .stretch
+        return image
     }
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        let container: NSView
-        if #available(macOS 26.0, *), let glass = backgroundView as? NSGlassEffectView {
-            // The hosting view now lives inside a plain container inside the
-            // glass; match that container, not the glass view itself, so any
-            // glass content insets cannot clip the content's top edge.
-            container = hostingController.view.superview ?? glass
-        } else {
-            container = view
-        }
-        // Always fill the actual window. A final-height pin would move the
-        // content before the measured disclosure and window have reached it.
-        hostingController.view.frame = container.bounds
+        hostingController.view.frame = view.bounds
     }
 
     var intrinsicContentSize: NSSize {

@@ -62,7 +62,7 @@ struct HardwareDetailHistoryChart: View {
                     HardwareDetailLineShape(points: points, series: index, now: now,
                                             yMaximum: seriesMaximum(index, fallback: maximum),
                                             domain: domain, window: historyWindow)
-                        .stroke(colors[index],
+                        .stroke(colors[index].opacity(0.82),
                                 style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                     HardwareDetailChartDot(points: points, series: index, now: now,
                                            yMaximum: seriesMaximum(index, fallback: maximum),
@@ -89,7 +89,7 @@ struct HardwareDetailHistoryChart: View {
     /// neutral card is not flooded while the line keeps its data colour.
     private func chartAreaFillGradient(for index: Int) -> [Color] {
         let opacities = HardwareMonitorCardSurface.trendAreaFillOpacities(cardStyle: cardStyle)
-        return [colors[index].opacity(opacities.top), colors[index].opacity(opacities.bottom)]
+        return [colors[index].opacity(opacities.top * 0.42), colors[index].opacity(opacities.bottom * 0.42)]
     }
 
     @ViewBuilder
