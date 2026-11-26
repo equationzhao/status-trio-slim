@@ -335,14 +335,8 @@ enum PanelDetailMapper {
             message = nil
             intent = .none
         }
-        let collapsedDetailRowCount = LinkDetailPresentation.wirelessRows(
-            details,
-            expanded: false,
-            localization: localization
-        ).count
         let rows = LinkDetailPresentation.wirelessRows(
             details,
-            expanded: true,
             localization: localization
         ).map { linkRow($0, localization: localization) }
         return WiFiPanelState(
@@ -353,9 +347,6 @@ enum PanelDetailMapper {
                 errorText: nil,
                 explanation: nil
             ),
-            collapsedDetailRowCount: collapsedDetailRowCount,
-            showMoreTitle: localization.string(.wifiDetailsMore),
-            showLessTitle: localization.string(.wifiDetailsLess),
             personalHotspotRows: personalHotspotRows,
             knownRows: knownRows,
             otherRows: otherRows,

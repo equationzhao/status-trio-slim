@@ -71,9 +71,6 @@ struct StatusPopoverView: View {
         .environment(\.panelCardSurfaceStyle, PanelCardSurfaceStyle.resolve(panel.effectivePanelBackgroundStyle))
         .environment(\.statusPanelDetailHost, host == .detail)
         .frame(width: StatusPanelDetailPlacement.width)
-        .background {
-            if usesGlass { StatusPanelContrastWash() }
-        }
         .environment(\.statusPanelUsesGlass, usesGlass)
         .environment(\.statusPanelBoldTextEnabled, panel.statusPanelBoldTextEnabled)
         .environment(\.statusPanelMediumTextEnabled, panel.statusPanelMediumTextEnabled)
@@ -84,8 +81,13 @@ struct StatusPopoverView: View {
         return panel.route
     }
 
+    private var animatesRouteChanges: Bool {
+        !reduceMotion && layoutMetrics.isPresented && host == .primary
+    }
+
     private var routeContent: some View {
         buildPageStack()
+            .animation(animatesRouteChanges ? StatusPanelContentMotion.geometry : nil, value: visibleRoute)
             .padding(.horizontal, StatusPanelDetailPlacement.contentInset)
             .padding(.top, 20)
             .padding(.bottom, 22)
@@ -104,28 +106,34 @@ struct StatusPopoverView: View {
 
     private var pageStack: some View {
         let route = visibleRoute
-        let animates = !reduceMotion && layoutMetrics.isPresented
+        let transition = animatesRouteChanges ? StatusPanelContentMotion.pageTransition : .identity
         return ZStack(alignment: .topLeading) {
-            pageContent(for: route)
-                .environment(\.statusPanelDetailGlassAnchor, StatusPanelGlassAnchor(route: route))
-                .id(route)
-                .transition(.opacity)
+            if route == .summary {
+                if host == .primary {
+                    summary.transition(transition)
+                }
+            } else {
+                pageContent(for: route)
+                    .environment(\.statusPanelDetailGlassAnchor, StatusPanelGlassAnchor(route: route))
+                    .transition(transition)
+            }
         }
         .environment(\.statusPanelGlassNamespace, !reduceMotion && host == .primary ? glassNamespace : nil)
-        .animation(animates ? .interpolatingSpring(mass: 1, stiffness: 634, damping: 50.36) : nil, value: route)
     }
 
     @ViewBuilder
     private func pageContent(for route: StatusPanelRoute) -> some View {
         switch route {
             case .summary:
-                if host == .primary { summary }
+                EmptyView()
             case .battery:
                 BatteryDetailsView(
                     state: panel.batteryDetails,
                     onBack: { panel.showSummaryPage() },
                     onCopyValue: { copyValue($0) },
                     onAppear: { panel.actions.batteryDetailsAppeared() },
+                    reservesPowerFlowSpace: panel.settings.showsBatteryPowerFlow
+                        && panel.settings.batteryPowerDisplayOptions.showsAnyPower,
                     chargeToFullNow: panel.chargeToFullNowPresentation,
                     onChargeToFullNow: { panel.actions.requestChargeToFullNow() }
                 )
@@ -143,11 +151,7 @@ struct StatusPopoverView: View {
                     ),
                     onRefresh: { panel.actions.refreshWiFi() },
                     onOpenSharingSettings: openSharingSettings,
-                    onCopyValue: { copyValue($0) },
-                    showsDetails: panel.wifiDisclosure.showsDetails,
-                    showsMore: panel.wifiDisclosure.showsMore,
-                    onSetShowsDetails: { panel.setWiFiShowsDetails($0) },
-                    onSetShowsMore: { panel.setWiFiShowsMore($0) }
+                    onCopyValue: { copyValue($0) }
                 )
             case .ethernet:
                 EthernetLinkView(
@@ -171,11 +175,11 @@ struct StatusPopoverView: View {
                                    metricColors: panel.hardwareMonitorMetricColors,
                                    diskRingColor: panel.hardwareDiskRingColor,
                                    topApps: panel.showsHardwareTopApps ? panel.topApps : nil,
-                                   onTopAppsVisibilityChanged: { panel.setTopAppsExpanded($0, for: kind) },
                                    downloadCapMbps: panel.settings.hardwareDownloadCapMbps,
                                    uploadCapMbps: panel.settings.hardwareUploadCapMbps,
                                    networkChartFixedScale: panel.settings.hardwareNetworkChartFixedScale,
                                    historyWindowSeconds: panel.settings.hardwareHistoryWindowSeconds)
+                    .id(kind)
         }
     }
 
@@ -186,6 +190,7 @@ struct StatusPopoverView: View {
                 if usesGlass, section != .hardwareMonitor, section != .battery {
                     popupSection(section)
                         .padding(9)
+                        .modifier(StatusPanelContentMotion(isPrimary: glassAnchor(for: section) != nil))
                         .modifier(StatusPanelSurface(cornerRadius: 18, glassAnchor: glassAnchor(for: section)))
                 } else {
                     popupSection(section)
@@ -262,7 +267,7 @@ struct StatusPopoverView: View {
         case .network:
             WiFiPowerSummaryView(panel: panel,
                 state: panel.network,
-                onOpenWiFiDetails: { panel.showWiFiPage(showsDetailsInitially: $0) },
+                onOpenWiFiDetails: { panel.showWiFiPage() },
                 onOpenWiredDetails: { panel.showWiredPage() },
                 onRequestNameAccess: requestWiFiNameAccess,
                 onOpenWiFiSettings: openWiFiSettings,
@@ -363,14 +368,14 @@ private struct WiFiPowerSummaryView: View {
     @ObservedObject var panel: StatusPanelViewModel
     @ObservedObject private var store: SystemStatusStore
     let state: PanelSummaryState
-    let onOpenWiFiDetails: (Bool) -> Void
+    let onOpenWiFiDetails: () -> Void
     let onOpenWiredDetails: () -> Void
     let onRequestNameAccess: () -> Void
     let onOpenWiFiSettings: () -> Void
     let onOpenNetworkSettings: () -> Void
     let onOpenLocationSettings: () -> Void
 
-    init(panel: StatusPanelViewModel, state: PanelSummaryState, onOpenWiFiDetails: @escaping (Bool) -> Void, onOpenWiredDetails: @escaping () -> Void, onRequestNameAccess: @escaping () -> Void, onOpenWiFiSettings: @escaping () -> Void, onOpenNetworkSettings: @escaping () -> Void, onOpenLocationSettings: @escaping () -> Void) {
+    init(panel: StatusPanelViewModel, state: PanelSummaryState, onOpenWiFiDetails: @escaping () -> Void, onOpenWiredDetails: @escaping () -> Void, onRequestNameAccess: @escaping () -> Void, onOpenWiFiSettings: @escaping () -> Void, onOpenNetworkSettings: @escaping () -> Void, onOpenLocationSettings: @escaping () -> Void) {
         self.panel = panel
         self.store = panel.store
         self.state = state

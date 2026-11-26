@@ -15,7 +15,6 @@ private struct StatusBarAccessibilityKey: Equatable {
 
 @MainActor
 final class StatusBarController: NSObject {
-    static let popoverToggleLockoutInterval: TimeInterval = 0.25
     /// Bounds the "this close came from the current click's mouse-down" record
     /// so a later opening click is not suppressed. Kept short: a same-click
     /// mouse-up follows its mouse-down within the physical press.
@@ -67,7 +66,6 @@ final class StatusBarController: NSObject {
     private let detailPanel = AnchoredStatusPanel()
     private var detailCoordinator = StatusPanelDetailCoordinator()
     private var detailCancellables = Set<AnyCancellable>()
-    private var isDetailPanelClosing = false
     /// The current presentation's origin. The Dock route bounds the attached
     /// detail to the summary's height; the menu bar route lets it grow past it.
     private var isDockPresented = false
@@ -209,9 +207,6 @@ final class StatusBarController: NSObject {
     private var audioInputScrollSession = PopupLevelScrollSession()
     private let popoverScrollTargets = PopoverScrollTargets()
     private var popoverAnchorWindow: NSWindow?
-    private var popoverToggleGate = PopoverToggleGate(
-        lockout: StatusBarController.popoverToggleLockoutInterval
-    )
     private var reopenSuppression = PopoverReopenSuppression(
         window: StatusBarController.popoverReopenSuppressionInterval
     )
@@ -490,7 +485,7 @@ final class StatusBarController: NSObject {
                 renderCounters.buttonImageAssignments += 1
             }
             templateImagePresenter.clear()
-            popover.performClose(nil)
+            popover.close()
             store.setPopoverVisible(false)
             panelViewModel.stop()
             if !popover.isShown {
@@ -513,12 +508,6 @@ final class StatusBarController: NSObject {
 
     func flushPendingPresentationForTesting() {
         renderCoalescer.flushPending()
-    }
-
-    func resetPopoverToggleGateForTesting() {
-        popoverToggleGate = PopoverToggleGate(
-            lockout: Self.popoverToggleLockoutInterval
-        )
     }
 
     private func configureButton() {
@@ -919,23 +908,20 @@ final class StatusBarController: NSObject {
     /// Wires the attached detail window: its close path, the panel group's
     /// Escape order, and the observations that re-evaluate presentation.
     private func configureDetailPanel() {
+        popover.onDismissRequest = { [weak self] in self?.closePopover() }
+        detailPanel.onDismissRequest = { [weak self] in self?.closePopover() }
+        detailPanel.onUnhandledEscape = { [weak self] in
+            guard let self, !self.isPopoverClosing else { return false }
+            self.panelViewModel.showSummaryPage()
+            if self.popover.isShown { self.popover.makeKey() }
+            return true
+        }
         detailPanel.onPointerDown = { [weak self] in
             self?.pinHoverPresentedPopover()
         }
-        detailPanel.onClose = { [weak self] in
-            guard let self, !self.isDetailPanelClosing, !self.isPopoverClosing else { return }
-            // Escape in the detail window ends the detail page, not the group,
-            // and returns focus to the summary it came from.
-            self.panelViewModel.showSummaryPage()
-            if self.popover.isShown { self.popover.makeKey() }
-        }
         popover.onUnhandledEscape = { [weak self] in
             guard let self else { return false }
-            if self.detailPanel.isShown {
-                self.detailPanel.performClose(nil)
-                return true
-            }
-            guard self.panelViewModel.isShowingDetailPage else { return false }
+            guard !self.isPopoverClosing, self.panelViewModel.isShowingDetailPage else { return false }
             self.panelViewModel.showSummaryPage()
             return true
         }
@@ -964,7 +950,11 @@ final class StatusBarController: NSObject {
                self.settings.showsPanelDetailsAlongside {
                 return
             }
+            let wasInline = self.panelViewModel.detailPresentation == .inline
             self.syncDetailPresentation()
+            if wasInline, self.panelViewModel.detailPresentation == .inline {
+                self.popover.holdWindowForRouteTransition()
+            }
         }
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in self?.syncDetailPresentation() }
@@ -1077,17 +1067,16 @@ final class StatusBarController: NSObject {
         // the panel (the outside-click monitor, or a focus-loss close while the
         // button was held), the click intended to close — never reopen on the
         // following mouse-up.
-        if !popover.isShown, reopenSuppression.shouldSuppressReopen(at: Date()) {
-            return
-        }
-        guard !isPopoverClosing, popoverToggleGate.shouldAccept(at: Date()) else { return }
+        if (!popover.isShown || isPopoverClosing),
+           reopenSuppression.shouldSuppressReopen(at: Date()) { return }
+        if resumeClosingPopover() { return }
         guard let button = statusItem.button else { return }
         switch Self.statusItemClickAction(
             isShown: popover.isShown,
             presentedByHover: popoverPresentedByHover
         ) {
         case .close:
-            closePopover(animated: true)
+            closePopover()
         case .pin:
             // Issue #355: a click while the panel is merely hover-shown adopts
             // the normal click presentation instead of closing it.
@@ -1107,15 +1096,10 @@ final class StatusBarController: NSObject {
 
     /// Shortcut activation uses the same open/close contract as the status item.
     func openPopoverFromShortcut() {
-        switch StatusPanelShortcutPresentationPolicy.action(
-            isPopoverShown: popover.isShown,
-            isPopoverClosing: isPopoverClosing
-        ) {
-        case .close:
-            closePopover(animated: true)
-        case .ignore:
-            break
-        case .open:
+        if resumeClosingPopover() { return }
+        if popover.isShown {
+            closePopover()
+        } else {
             presentPopoverFromShortcut()
         }
     }
@@ -1127,10 +1111,9 @@ final class StatusBarController: NSObject {
         // on mouse-down, then the app-reopen callback reaches this method with
         // `popover.isShown == false`. Honour the same-click suppression before
         // the toggle gate so the second click hides instead of reopening.
-        if !popover.isShown, reopenSuppression.shouldSuppressReopen(at: Date()) {
-            return
-        }
-        guard popoverToggleGate.shouldAccept(at: Date()) else { return }
+        if (!popover.isShown || isPopoverClosing),
+           reopenSuppression.shouldSuppressReopen(at: Date()) { return }
+        if resumeClosingPopover() { return }
         if popover.isShown {
             closePopover()
             return
@@ -1458,26 +1441,22 @@ final class StatusBarController: NSObject {
             .store(in: &popoverWindowFocusCancellables)
     }
 
-    private func closePopover(animated: Bool = false) {
-        guard !isPopoverClosing else { return }
+    private func closePopover() {
+        guard popover.isShown, !isPopoverClosing else { return }
         isPopoverClosing = true
-        if animated, popover.isShown {
-            detailPanel.dismissWithFade()
-            popover.dismissWithFade()
-        } else {
-            if detailPanel.isShown {
-                isDetailPanelClosing = true
-                detailPanel.performClose(nil)
-                isDetailPanelClosing = false
-            }
-            popover.performClose(nil)
+        if NSEvent.pressedMouseButtons != 0 {
+            reopenSuppression.recordClose(at: Date(), mouseButtonDown: true)
         }
-        // The panel's close is synchronous. If it was already off screen the
-        // panel intentionally posts no close callback, so never leave the gate
-        // stuck closed for the next shortcut/toggle.
-        if !popover.isShown {
-            isPopoverClosing = false
-        }
+        detailPanel.dismissWithFade()
+        popover.dismissWithFade()
+    }
+
+    private func resumeClosingPopover() -> Bool {
+        guard isPopoverClosing else { return false }
+        isPopoverClosing = false
+        detailPanel.reverseDismissal()
+        popover.reverseDismissal()
+        return true
     }
 
     /// The Dock icon has no public frame, but the click happens on the icon, so
@@ -1581,7 +1560,8 @@ final class StatusBarController: NSObject {
                 guard let self else { return }
                 let policy = PopoverDismissalPolicy(
                     statusItemFrame: self.statusItemButtonScreenFrame(),
-                    panelFrames: self.panelWindowFrames
+                    panelFrames: [self.popover, self.detailPanel]
+                        .filter(\.isShown).map(\.visibleContentFrame)
                 )
                 // A click on the status item is the item's own toggle, not an
                 // outside click. Dismissing here would close on mouse-down and
@@ -1832,11 +1812,7 @@ final class StatusBarController: NSObject {
     private func handlePanelDidClose() {
         // Any path that closes the summary also takes the attached detail with
         // it, without letting the detail close clear the remembered route.
-        if detailPanel.isShown {
-            isDetailPanelClosing = true
-            detailPanel.performClose(nil)
-            isDetailPanelClosing = false
-        }
+        if detailPanel.isShown { detailPanel.close() }
         // A close while a mouse button is held is a mouse-down dismissal (the
         // outside-click monitor or a focus-loss close during the press). The
         // same click's mouse-up must not reopen the panel (issue #224 follow-up

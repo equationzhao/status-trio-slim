@@ -543,10 +543,6 @@
 "wifi.connected" = "接続済み";
 "wifi.notConnected" = "未接続";
 "wifi.hiddenNetwork" = "非公開ネットワーク";
-"wifi.details.show" = "詳細を表示";
-"wifi.details.hide" = "詳細を隠す";
-"wifi.details.more" = "詳細をさらに表示";
-"wifi.details.less" = "詳細を折りたたむ";
 "wifi.detail.ssid" = "SSID";
 "wifi.detail.bssid" = "BSSID";
 "wifi.detail.band" = "バンド";
@@ -1376,8 +1372,6 @@
 "hardware.detail.temperatures" = "温度";
 "hardware.detail.fanUnavailable" = "ファン速度を読み取れません";
 "hardware.detail.average" = "平均";
-"hardware.detail.estimatedFrequency" = "推定周波数";
-"hardware.detail.cores" = "コア数";
 "hardware.detail.user" = "ユーザ";
 "hardware.detail.system" = "システム";
 "hardware.detail.idle" = "アイドル";

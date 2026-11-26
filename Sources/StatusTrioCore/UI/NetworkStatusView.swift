@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct NetworkStatusView: View {
@@ -11,7 +10,7 @@ struct NetworkStatusView: View {
     var wifiPowerFailed = false
     var onSetWiFiPower: (Bool) -> Void = { _ in }
     let state: PanelSummaryState
-    let onOpenWiFiDetails: (Bool) -> Void
+    let onOpenWiFiDetails: () -> Void
     let onOpenWiredDetails: () -> Void
     let onRequestNameAccess: () -> Void
     let onOpenWiFiSettings: () -> Void
@@ -169,7 +168,7 @@ struct NetworkStatusView: View {
     private func activateRow() {
         switch state.intent {
         case .wifiDetails:
-            onOpenWiFiDetails(NSEvent.modifierFlags.contains(.option))
+            onOpenWiFiDetails()
         case .wiredDetails:
             onOpenWiredDetails()
         case .requestWiFiNameAccess:

@@ -7,6 +7,7 @@ struct BatteryDetailsView: View {
     let onBack: () -> Void
     let onCopyValue: (String) -> Void
     let onAppear: () -> Void
+    var reservesPowerFlowSpace = true
     var chargeToFullNow: ChargeToFullNowPresentation = .hidden
     var onChargeToFullNow: () -> Void = {}
     /// The sensor caveats and the energy-ranking caveat live behind the header's
@@ -25,7 +26,7 @@ struct BatteryDetailsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard(showsGlassSurface: state.powerFlow == nil, onBack: onBack, hasControls: true) {
+            HardwareDetailCard(onBack: onBack) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         StatusPanelDetailTitle(title: state.title)
@@ -35,34 +36,38 @@ struct BatteryDetailsView: View {
                     if let powerFlow = state.powerFlow {
                         BatteryPowerFlowView(state: powerFlow)
                             .allowsHitTesting(false)
+                    } else if state.isLoading, reservesPowerFlowSpace {
+                        // Give the glass a full-sized destination during the first sensor read.
+                        Color.clear
+                            .frame(height: PowerFlowCardGeometry.loadingHeight)
+                            .accessibilityHidden(true)
                     }
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                if state.isLoading {
-                    Text(localization.string(.batteryDetailsLoading))
-                        .foregroundStyle(.secondary)
+            if state.isLoading || !detailRows.isEmpty || chargeToFullNow.showsActionArea {
+                HardwareDetailCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if state.isLoading {
+                            Text(localization.string(.batteryDetailsLoading))
+                                .foregroundStyle(.secondary)
+                        }
+                        PanelDetailRowsView(detailRows: detailRows, onCopyValue: onCopyValue)
+                            .monospacedDigit()
+                        if chargeToFullNow.showsActionArea {
+                            ChargeToFullNowActionView(
+                                presentation: chargeToFullNow,
+                                onAction: onChargeToFullNow
+                            )
+                        }
+                    }
+                    .font(.caption)
                 }
-                PanelDetailRowsView(detailRows: detailRows, onCopyValue: onCopyValue)
             }
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .font(.caption)
-            .monospacedDigit()
-
             if let ranking = state.energyApps {
-                HighEnergyAppsView(ranking: ranking)
-                    .padding(8)
-                    .modifier(StatusPanelSurface(cornerRadius: 18))
-            }
-
-            if chargeToFullNow.showsActionArea {
-                Divider()
-                ChargeToFullNowActionView(
-                    presentation: chargeToFullNow,
-                    onAction: onChargeToFullNow
-                )
+                HardwareDetailCard {
+                    HighEnergyAppsView(ranking: ranking)
+                }
             }
         }
         .task(id: state.lifecycleIdentity) { onAppear() }

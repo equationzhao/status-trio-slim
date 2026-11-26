@@ -15,7 +15,7 @@ struct InputSourceListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard(onBack: onBack, hasControls: true) {
+            HardwareDetailCard(onBack: onBack) {
                 VStack(alignment: .leading, spacing: 8) {
                     StatusPanelDetailTitle(title: state.title)
                     if statusPanelManagesScrolling {
@@ -29,18 +29,22 @@ struct InputSourceListView: View {
                 }
             }
 
-            if let failure = state.failureText {
-                Label(failure, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityElement(children: .combine)
-            }
+            HardwareDetailCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let failure = state.failureText {
+                        Label(failure, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityElement(children: .combine)
+                    }
 
-            Divider()
-            Button(state.openSettingsLabel, action: onOpenKeyboardSettings)
-                .buttonStyle(.plain)
-                .accessibilityLabel(state.openSettingsLabel)
+                    Button(state.openSettingsLabel, action: onOpenKeyboardSettings)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(state.openSettingsLabel)
+                }
+                .font(.caption)
+            }
         }
     }
 

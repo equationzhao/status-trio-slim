@@ -543,10 +543,6 @@
 "wifi.connected" = "Connecté";
 "wifi.notConnected" = "Non connecté";
 "wifi.hiddenNetwork" = "Réseau masqué";
-"wifi.details.show" = "Afficher les détails";
-"wifi.details.hide" = "Masquer les détails";
-"wifi.details.more" = "Plus de détails";
-"wifi.details.less" = "Moins de détails";
 "wifi.detail.ssid" = "SSID";
 "wifi.detail.bssid" = "BSSID";
 "wifi.detail.band" = "Bande";
@@ -1376,8 +1372,6 @@
 "hardware.detail.temperatures" = "Températures";
 "hardware.detail.fanUnavailable" = "Vitesse du ventilateur indisponible";
 "hardware.detail.average" = "Moyenne";
-"hardware.detail.estimatedFrequency" = "Fréquence est.";
-"hardware.detail.cores" = "Cœurs";
 "hardware.detail.user" = "Utilisateur";
 "hardware.detail.system" = "Système";
 "hardware.detail.idle" = "Inactif";

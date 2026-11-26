@@ -543,10 +543,6 @@
 "wifi.connected" = "연결됨";
 "wifi.notConnected" = "연결되지 않음";
 "wifi.hiddenNetwork" = "숨겨진 네트워크";
-"wifi.details.show" = "세부 정보 표시";
-"wifi.details.hide" = "세부 정보 가리기";
-"wifi.details.more" = "세부 정보 더 보기";
-"wifi.details.less" = "세부 정보 간단히 보기";
 "wifi.detail.ssid" = "SSID";
 "wifi.detail.bssid" = "BSSID";
 "wifi.detail.band" = "대역";
@@ -1375,8 +1371,6 @@
 "hardware.detail.temperatures" = "온도";
 "hardware.detail.fanUnavailable" = "팬 속도를 읽을 수 없음";
 "hardware.detail.average" = "평균";
-"hardware.detail.estimatedFrequency" = "예상 주파수";
-"hardware.detail.cores" = "코어 수";
 "hardware.detail.user" = "사용자";
 "hardware.detail.system" = "시스템";
 "hardware.detail.idle" = "유휴";

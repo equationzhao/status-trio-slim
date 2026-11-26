@@ -34,6 +34,10 @@ struct TopAppsListView: View {
     var body: some View {
         HardwareDetailCard {
             VStack(alignment: .leading, spacing: 8) {
+                Text(localization.string(metric == .memory ? .hardwareDetailTopAppsMemoryTitle : .hardwareDetailTopAppsTitle))
+                    .font(.caption.weight(.medium))
+                    .accessibilityAddTraits(.isHeader)
+
                 content
 
                 if let failedQuitName {

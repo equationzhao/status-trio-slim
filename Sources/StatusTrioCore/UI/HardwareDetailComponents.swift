@@ -83,6 +83,8 @@ enum HardwareDetailFormat {
     /// Compact single-number form for the ring centre, decimal for disk.
     static func compactDisk(_ bytes: Double) -> String {
         let gb = bytes / 1_000_000_000
+        if gb >= 10_000 { return String(format: "%.0fTB", gb / 1_000) }
+        if gb >= 1_000 { return String(format: "%.1fTB", gb / 1_000) }
         if gb >= 10 { return String(format: "%dGB", Int(gb.rounded())) }
         return String(format: "%.1fGB", gb)
     }
@@ -103,66 +105,34 @@ enum HardwareDetailFormat {
 }
 
 struct HardwareDetailCard<Content: View>: View {
-    var showsGlassSurface = true
     var onBack: (() -> Void)?
-    var hasControls = false
     @ViewBuilder var content: () -> Content
-    @Environment(\.statusPanelUsesGlass) private var usesGlass
     @Environment(\.statusPanelDetailHost) private var isDetailHost
     @Environment(\.statusPanelDetailGlassAnchor) private var detailGlassAnchor
     @EnvironmentObject private var localization: Localization
 
-    private let cornerRadius: CGFloat = 22
+    private let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
 
-    private var backLabel: String {
-        localization.string(isDetailHost ? .commonCloseDetail : .commonBack)
-    }
-
-    @ViewBuilder var body: some View {
-        let cardContent = content()
-            .padding(11)
+    var body: some View {
+        content()
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-        if let onBack {
-            if hasControls {
-                cardContent.background {
-                    buildBackButton(action: onBack) { Color.clear }
-                        .accessibilityLabel(backLabel)
+            .contentShape(shape)
+            .gesture(
+                TapGesture().onEnded { onBack?() },
+                including: onBack == nil ? .subviews : .all
+            )
+            .modifier(StatusPanelContentMotion(isPrimary: onBack != nil))
+            .background {
+                if let onBack {
+                    Button(action: onBack) {
+                        Color.clear.contentShape(shape)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(localization.string(isDetailHost ? .commonCloseDetail : .commonBack))
                 }
-            } else {
-                buildBackButton(action: onBack) { cardContent }
-                    .accessibilityHint(backLabel)
             }
-        } else {
-            applySurface(to: cardContent, isInteractive: false)
-        }
-    }
-
-    private func buildBackButton<Label: View>(
-        action: @escaping () -> Void,
-        @ViewBuilder label: () -> Label
-    ) -> some View {
-        Button(action: action) {
-            applySurface(to: label(), isInteractive: true)
-                .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
-        }
-        .buttonStyle(StatusPanelPressStyle(
-            cornerRadius: cornerRadius,
-            usesNativeGlassFeedback: showsGlassSurface,
-            glassAnchor: detailGlassAnchor
-        ))
-    }
-
-    @ViewBuilder
-    private func applySurface<Label: View>(to label: Label, isInteractive: Bool) -> some View {
-        if usesGlass && !showsGlassSurface {
-            label
-        } else {
-            label.modifier(StatusPanelSurface(
-                cornerRadius: cornerRadius,
-                isInteractive: isInteractive,
-                glassAnchor: isInteractive ? detailGlassAnchor : nil
-            ))
-        }
+            .modifier(StatusPanelSurface(cornerRadius: 26, glassAnchor: onBack == nil ? nil : detailGlassAnchor))
     }
 }
 
@@ -200,42 +170,29 @@ struct HardwareCPUCoreGroup: Identifiable {
     let id: String
     let title: String
     let average: Double?
-    let count: Int?
     let frequency: Double?
     let tint: Color
 }
 
 struct HardwareCPUCoreCard: View {
     let group: HardwareCPUCoreGroup
-    let coresLabel: String
-    let frequencyLabel: String
     var valueSize: CGFloat = 18
-    /// Three cards share one row; drop the redundant labels so the localized
-    /// title and the frequency value are not truncated.
-    var compact: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(group.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                if !compact {
-                    Spacer(minLength: 4)
-                    Text("\(coresLabel) \(HardwareDetailFormat.integer(group.count))")
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
+            Text(group.title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(HardwareDetailFormat.percent(group.average))
                 .font(.system(size: valueSize, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-            HStack(spacing: 3) {
-                if !compact {
-                    Text(frequencyLabel)
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                Text(HardwareDetailFormat.frequency(group.frequency))
-                    .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .lineLimit(1).minimumScaleFactor(0.7)
+            Text(HardwareDetailFormat.frequency(group.frequency))
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             HardwareDetailProgressBar(fraction: (group.average ?? 0) / 100, tint: group.tint)
         }
         .padding(.horizontal, 4)
@@ -246,32 +203,26 @@ struct HardwareCPUCoreCard: View {
 /// Lays out one, two or three core groups without leaving an empty card.
 struct HardwareCPUCoreGroupRow: View {
     let groups: [HardwareCPUCoreGroup]
-    let coresLabel: String
-    let frequencyLabel: String
 
     var body: some View {
         if groups.isEmpty {
             EmptyView()
         } else if groups.count == 1 {
-            HardwareCPUCoreCard(group: groups[0], coresLabel: coresLabel,
-                                frequencyLabel: frequencyLabel, valueSize: 20)
+            HardwareCPUCoreCard(group: groups[0], valueSize: 20)
         } else if groups.count == 2 {
             HStack(alignment: .top, spacing: 8) {
                 ForEach(groups) { group in
-                    HardwareCPUCoreCard(group: group, coresLabel: coresLabel,
-                                        frequencyLabel: frequencyLabel, valueSize: 18)
+                    HardwareCPUCoreCard(group: group)
                 }
             }
         } else if groups.count == 3 {
             // Three classes do not fit on one row at this width; give the first
             // (super) core a full row and put the other two side by side.
             VStack(alignment: .leading, spacing: 5) {
-                HardwareCPUCoreCard(group: groups[0], coresLabel: coresLabel,
-                                    frequencyLabel: frequencyLabel, valueSize: 18)
+                HardwareCPUCoreCard(group: groups[0])
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(groups.dropFirst()) { group in
-                        HardwareCPUCoreCard(group: group, coresLabel: coresLabel,
-                                            frequencyLabel: frequencyLabel, valueSize: 18)
+                        HardwareCPUCoreCard(group: group)
                     }
                 }
             }
@@ -284,8 +235,7 @@ struct HardwareCPUCoreGroupRow: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .top, spacing: 8) {
                         ForEach(row) { group in
-                            HardwareCPUCoreCard(group: group, coresLabel: coresLabel,
-                                                frequencyLabel: frequencyLabel, valueSize: 18)
+                            HardwareCPUCoreCard(group: group)
                         }
                         if row.count == 1 { Spacer(minLength: 0) }
                     }

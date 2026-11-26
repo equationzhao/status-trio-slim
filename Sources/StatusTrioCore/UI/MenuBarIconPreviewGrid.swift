@@ -34,14 +34,7 @@ struct HardwareRingStrip: View {
     /// Mount paths of external volumes the user ticked to include in the total.
     var ssdSelectedExternalPaths: Set<String> = []
 
-    /// Capacity is read once when the strip appears, not on every redraw: the
-    /// volume query is a real filesystem/APFS lookup and was running on every
-    /// parent body evaluation because a `@State` default expression is still
-    /// evaluated each time the view struct is created.
     @State private var disk: DiskCapacitySample = .empty
-    /// External volumes, read once alongside the internal capacity so the SSD
-    /// card can show the selected external total without per-frame filesystem
-    /// work.
     @State private var externalVolumes: [DiskVolumeReading] = []
     private var snapshot: HardwareMetricsSnapshot { hardware.snapshot }
 
@@ -64,15 +57,28 @@ struct HardwareRingStrip: View {
             }
         }
         .task(id: showsSSDCapacity) {
-            // Only the visible SSD ring needs the one-shot volume lookup; a
-            // CPU-only or GPU-only strip must not touch the filesystem.
-            guard showsSSDCapacity else { return }
-            if disk.freeBytes == nil { disk = DiskCapacitySample.current() }
-            if externalVolumes.isEmpty { externalVolumes = DiskCapacityReader.externalVolumes() }
+            guard showsSSDCapacity, disk.freeBytes == nil else { return }
+            let capacity = await DiskCapacitySample.readInBackground {
+                DiskCapacitySample.current()
+            }
+            guard !Task.isCancelled else { return }
+            disk = capacity
+        }
+        .task(id: showsExternalSSDCapacity) {
+            guard showsExternalSSDCapacity, externalVolumes.isEmpty else { return }
+            let volumes = await DiskCapacitySample.readInBackground {
+                DiskCapacityReader.externalVolumes()
+            }
+            guard !Task.isCancelled else { return }
+            externalVolumes = volumes
         }
     }
 
     private var showsSSDCapacity: Bool { visibleSlots.contains(.ssd) }
+
+    private var showsExternalSSDCapacity: Bool {
+        showsSSDCapacity && (showsMetricColumns || ssdIncludeExternalInPercent) && !ssdSelectedExternalPaths.isEmpty
+    }
 
     /// Capacity of the external volumes the user ticked, summed. Empty selection
     /// gives a zero total, so the SSD card shows no external footer by default.
@@ -124,23 +130,21 @@ struct HardwareRingStrip: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
             buildMetricValue(slot, text: value.center)
-                .tracking(-0.45)
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.9)
                 .frame(height: 23, alignment: .leading)
             HardwareDetailProgressBar(fraction: value.progress,
                                       tint: IconAppearanceColorConversion.color(from: value.color))
-            HStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(value.top)
-                    .layoutPriority(1)
                 if let note = value.footerNote { Text(note) }
             }
-            .font(.system(size: 10, weight: .medium))
+            .font(.system(size: 11, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .minimumScaleFactor(0.65)
+            .minimumScaleFactor(0.9)
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 6)
@@ -150,9 +154,11 @@ struct HardwareRingStrip: View {
 
     private func buildMetricValue(_ slot: HardwareRingSlot, text: String) -> Text {
         let large = Font.system(size: 18, weight: .semibold)
-        if (slot == .ram || slot == .ssd), text.hasSuffix("GB") {
-            return Text(verbatim: String(text.dropLast(2))).font(large)
-                + Text(verbatim: " GB").font(.system(size: 11, weight: .semibold))
+        if slot == .ram || slot == .ssd {
+            for unit in ["GB", "TB"] where text.hasSuffix(unit) {
+                return Text(verbatim: String(text.dropLast(unit.count))).font(large)
+                    + Text(verbatim: " \(unit)").font(.system(size: 11, weight: .semibold))
+            }
         }
         return Text(verbatim: text).font(large)
     }
@@ -480,13 +486,23 @@ struct AnimatedSceneIcon: View {
 
 /// Disk capacity for the SSD preview. `FileManager` volume keys are cheap enough
 /// to read once when the preview appears; no polling is added.
-struct DiskCapacitySample {
+struct DiskCapacitySample: Sendable {
+    private static let readQueue = DispatchQueue(label: "StatusTrio.ssdCapacity", qos: .userInitiated)
+
     let usedFraction: Double?
     let freeBytes: Int64?
     let totalBytes: Int64?
 
     /// Placeholder used until the one-shot capacity read completes.
     static let empty = DiskCapacitySample(usedFraction: nil, freeBytes: nil, totalBytes: nil)
+
+    static func readInBackground<Value: Sendable>(_ read: @escaping @Sendable () -> Value) async -> Value {
+        await withCheckedContinuation { continuation in
+            readQueue.async {
+                continuation.resume(returning: read())
+            }
+        }
+    }
 
     static func current() -> DiskCapacitySample {
         let url = URL(fileURLWithPath: "/")

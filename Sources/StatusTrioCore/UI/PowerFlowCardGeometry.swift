@@ -11,8 +11,11 @@ struct PowerFlowCardGeometry {
 
     static let cornerRadius: CGFloat = 11
     private static let sourceHeight: CGFloat = 60
+    private static let branchHeight: CGFloat = 43
+    private static let systemHeight: CGFloat = 48
     private static let rowGap: CGFloat = 8
     private static let minimumRibbonWidth: CGFloat = 2.5
+    static let loadingHeight = columnHeight(for: [branchHeight, systemHeight])
 
     let hasSource: Bool
     let destinationHeights: [CGFloat]
@@ -20,7 +23,7 @@ struct PowerFlowCardGeometry {
 
     init(state: BatteryPowerFlowState) {
         hasSource = state.input != nil
-        destinationHeights = state.destinations.map { $0.kind == .system ? 48 : 43 }
+        destinationHeights = state.destinations.map { $0.kind == .system ? Self.systemHeight : Self.branchHeight }
         let columnHeight = Self.columnHeight(for: destinationHeights)
         height = max(hasSource ? Self.sourceHeight : 0, columnHeight)
     }

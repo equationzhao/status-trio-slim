@@ -10,23 +10,7 @@ enum StatusPanelShortcutAnchor: Equatable {
     case fallback(origin: NSPoint, preferredEdge: NSRectEdge)
 }
 
-enum StatusPanelShortcutPresentationAction: Equatable {
-    case open
-    case close
-    case ignore
-}
-
 enum StatusPanelShortcutPresentationPolicy {
-    static func action(
-        isPopoverShown: Bool,
-        isPopoverClosing: Bool = false
-    ) -> StatusPanelShortcutPresentationAction {
-        if isPopoverClosing {
-            return .ignore
-        }
-        return isPopoverShown ? .close : .open
-    }
-
     static func anchor(
         menuBarRect: NSRect?,
         isMenuBarVisible: Bool,

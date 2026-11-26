@@ -25,11 +25,10 @@ struct BatteryPowerFlowView: View {
                     .accessibilityHidden(true)
                 }
                 if let source = state.input, let frame = frames.source {
-                    buildMetricCard(source, frame: frame, isGlassAnchor: true)
+                    buildMetricCard(source, frame: frame)
                 }
                 ForEach(state.destinations.indices, id: \.self) { index in
-                    buildMetricCard(state.destinations[index], frame: frames.destinations[index],
-                                    isGlassAnchor: state.input == nil && index == 0)
+                    buildMetricCard(state.destinations[index], frame: frames.destinations[index])
                 }
             }
             .frame(height: layout.height)
@@ -39,7 +38,7 @@ struct BatteryPowerFlowView: View {
     }
 
     private func buildMetricCard(
-        _ metric: BatteryPowerFlowState.Metric, frame: CGRect, isGlassAnchor: Bool
+        _ metric: BatteryPowerFlowState.Metric, frame: CGRect
     ) -> some View {
         let accent = resolveAccent(for: metric.kind)
         let label = metric.help ?? metric.label
@@ -74,7 +73,7 @@ struct BatteryPowerFlowView: View {
         .padding(.horizontal, 8)
         .frame(width: frame.width, height: frame.height, alignment: .leading)
 
-        return applyMetricSurface(to: content, metric: metric, accent: accent, isGlassAnchor: isGlassAnchor)
+        return applyMetricSurface(to: content, metric: metric, accent: accent)
             .position(x: frame.midX, y: frame.midY)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(description)
@@ -84,16 +83,12 @@ struct BatteryPowerFlowView: View {
 
     @ViewBuilder
     private func applyMetricSurface<Content: View>(
-        to content: Content, metric: BatteryPowerFlowState.Metric, accent: Color, isGlassAnchor: Bool
+        to content: Content, metric: BatteryPowerFlowState.Metric, accent: Color
     ) -> some View {
         let radius = PowerFlowCardGeometry.cornerRadius
-        if #available(macOS 26.0, *), usesGlass {
-            let accentTint = metric.kind == .input ? nil : accent.opacity(0.14)
-            content.modifier(StatusPanelGlassSurface(
-                shape: RoundedRectangle(cornerRadius: radius, style: .circular),
-                tint: accentTint,
-                anchor: isGlassAnchor ? .battery : nil
-            ))
+        if usesGlass {
+            let fill = metric.kind == .input ? Color.primary.opacity(0.07) : accent.opacity(0.12)
+            content.background(RoundedRectangle(cornerRadius: radius).fill(fill))
         } else {
             content.panelCardSurface(resolveSurface(for: metric), tint: accent,
                                      cornerRadius: radius, cornerStyle: .circular)

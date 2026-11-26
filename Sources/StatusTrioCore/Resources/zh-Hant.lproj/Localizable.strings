@@ -543,10 +543,6 @@
 "wifi.connected" = "已連接";
 "wifi.notConnected" = "未連接";
 "wifi.hiddenNetwork" = "隱藏網路";
-"wifi.details.show" = "顯示詳細資訊";
-"wifi.details.hide" = "隱藏詳細資訊";
-"wifi.details.more" = "更多詳細資訊";
-"wifi.details.less" = "收合詳細資訊";
 "wifi.detail.ssid" = "SSID";
 "wifi.detail.bssid" = "BSSID";
 "wifi.detail.band" = "頻段";
@@ -1376,8 +1372,6 @@
 "hardware.detail.temperatures" = "溫度";
 "hardware.detail.fanUnavailable" = "無法讀取風扇轉速";
 "hardware.detail.average" = "平均";
-"hardware.detail.estimatedFrequency" = "估算頻率";
-"hardware.detail.cores" = "核心數";
 "hardware.detail.user" = "使用者";
 "hardware.detail.system" = "系統";
 "hardware.detail.idle" = "閒置";

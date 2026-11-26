@@ -543,10 +543,6 @@
 "wifi.connected" = "متصل";
 "wifi.notConnected" = "غير متصل";
 "wifi.hiddenNetwork" = "شبكة مخفية";
-"wifi.details.show" = "إظهار التفاصيل";
-"wifi.details.hide" = "إخفاء التفاصيل";
-"wifi.details.more" = "مزيد من التفاصيل";
-"wifi.details.less" = "تفاصيل أقل";
 "wifi.detail.ssid" = "SSID";
 "wifi.detail.bssid" = "BSSID";
 "wifi.detail.band" = "النطاق";
@@ -1376,8 +1372,6 @@
 "hardware.detail.temperatures" = "درجات الحرارة";
 "hardware.detail.fanUnavailable" = "سرعة المروحة غير متاحة";
 "hardware.detail.average" = "المتوسط";
-"hardware.detail.estimatedFrequency" = "التردد المقدّر";
-"hardware.detail.cores" = "الأنوية";
 "hardware.detail.user" = "المستخدم";
 "hardware.detail.system" = "النظام";
 "hardware.detail.idle" = "خامل";

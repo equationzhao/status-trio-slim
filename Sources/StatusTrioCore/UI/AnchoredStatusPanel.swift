@@ -26,6 +26,7 @@ final class AnchoredStatusPanel: NSPanel {
     /// Called once for every close, on the main actor, after the panel is off
     /// screen. Replaces `NSPopoverDelegate.popoverDidClose(_:)`.
     var onClose: (() -> Void)?
+    var onDismissRequest: (() -> Void)?
 
     /// Consulted before Escape closes this panel. Returning `true` means the
     /// handler consumed the key, for example to close an attached detail first.
@@ -101,6 +102,10 @@ final class AnchoredStatusPanel: NSPanel {
     private var pendingReveal = false
     private var pendingRevealStyle: RevealStyle = .fade
     private var hasNotifiedReveal = false
+    private var visibilityGeneration: UInt64 = 0
+    private var isDismissing = false
+    private var minimumTransitionHeight: CGFloat = 0
+    private var routeResizeTask: Task<Void, Never>?
     /// Lock the actual selected side for this presentation. Intermediate layout
     /// heights cannot flip it; only a placement-environment change renews it.
     private var lockedResizeAnchor: StatusPanelAnchor?
@@ -331,7 +336,8 @@ final class AnchoredStatusPanel: NSPanel {
         guard isVisible else { return }
         detailPlacement = nil
         layoutMetrics.setPresented(false)
-        stopContentMotion()
+        visibilityGeneration &+= 1
+        isDismissing = false
         orderOut(nil)
     }
 
@@ -356,13 +362,22 @@ final class AnchoredStatusPanel: NSPanel {
             alphaValue = 1
             return
         }
-        let curve = CAMediaTimingFunction(controlPoints: 0.2, 0.76, 0.27, 1)
-        animateContentMotion(revealing: true, duration: duration, curve: curve)
+        animateVisibility(to: 1, duration: duration)
+    }
+
+    private func animateVisibility(to opacity: CGFloat, duration: TimeInterval) {
+        visibilityGeneration &+= 1
+        let generation = visibilityGeneration
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
-            context.timingFunction = curve
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             context.allowsImplicitAnimation = true
-            self.animator().alphaValue = 1
+            animator().alphaValue = opacity
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.visibilityGeneration == generation, self.isDismissing else { return }
+                self.close()
+            }
         }
     }
 
@@ -373,69 +388,27 @@ final class AnchoredStatusPanel: NSPanel {
     }
 
     func dismissWithFade() {
-        guard isVisible else { return }
+        guard isVisible, !isDismissing else { return }
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !pendingReveal else {
             close()
             return
         }
-        let duration: TimeInterval = 0.14
-        let curve = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.8, 0.35)
-        animateContentMotion(revealing: false, duration: duration, curve: curve)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = curve
-            context.allowsImplicitAnimation = true
-            animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.isVisible, !self.pendingReveal, self.alphaValue == 0 else { return }
-                self.close()
-            }
-        }
+        isDismissing = true
+        animateVisibility(to: 0, duration: 0.14)
     }
 
-    private var motionLayer: CALayer? {
-        (contentViewController as? StatusPanelContentViewController)?.motionLayer
-    }
-
-    private func animateContentMotion(revealing: Bool, duration: TimeInterval, curve: CAMediaTimingFunction) {
-        guard let layer = motionLayer else { return }
-        let point: CGPoint
-        if let detailPlacement {
-            point = CGPoint(x: detailPlacement.side == .right ? 0 : 1, y: 0.85)
-        } else if let anchor = currentAnchor() {
-            point = CGPoint(
-                x: min(max((anchor.screenRect.midX - frame.minX) / max(frame.width, 1), 0), 1),
-                y: min(max((anchor.screenRect.midY - frame.minY) / max(frame.height, 1), 0), 1)
-            )
-        } else {
-            point = CGPoint(x: 0.5, y: 1)
-        }
-        let scale: CGFloat = 0.975
-        let tucked = CATransform3DMakeAffineTransform(CGAffineTransform(
-            a: scale, b: 0, c: 0, d: scale,
-            tx: (point.x - layer.anchorPoint.x) * layer.bounds.width * (1 - scale) + (point.x - 0.5) * 12,
-            ty: (point.y - layer.anchorPoint.y) * layer.bounds.height * (1 - scale) + (point.y - 0.5) * 12
-        ))
-        let animation = CABasicAnimation(keyPath: "transform")
-        let current = layer.presentation()?.transform ?? CATransform3DIdentity
-        animation.fromValue = NSValue(caTransform3D: revealing ? tucked : current)
-        animation.toValue = NSValue(caTransform3D: revealing ? CATransform3DIdentity : tucked)
-        animation.duration = duration
-        animation.timingFunction = curve
-        if !revealing {
-            animation.fillMode = .forwards
-            animation.isRemovedOnCompletion = false
-        }
-        layer.add(animation, forKey: "panelPresentation")
-    }
-
-    private func stopContentMotion() {
-        motionLayer?.removeAnimation(forKey: "panelPresentation")
+    func reverseDismissal() {
+        guard isVisible, isDismissing else { return }
+        isDismissing = false
+        animateVisibility(to: 1, duration: 0.16)
     }
 
     override func performClose(_ sender: Any?) {
-        close()
+        if let onDismissRequest {
+            onDismissRequest()
+        } else {
+            dismissWithFade()
+        }
     }
 
     override func close() {
@@ -443,6 +416,11 @@ final class AnchoredStatusPanel: NSPanel {
         // before they act on a close.
         guard isVisible else { return }
         layoutMetrics.setPresented(false)
+        visibilityGeneration &+= 1
+        isDismissing = false
+        routeResizeTask?.cancel()
+        routeResizeTask = nil
+        minimumTransitionHeight = 0
         detailPlacement = nil
         pendingReveal = false
         pendingRevealStyle = .fade
@@ -452,25 +430,25 @@ final class AnchoredStatusPanel: NSPanel {
         layoutCoordinator.invalidate()
         removeShowObservers()
         super.close()
-        stopContentMotion()
         NotificationCenter.default.post(name: Self.didCloseNotification, object: self)
         onClose?()
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53, attachedSheet == nil {
+            cancelOperation(nil)
+            return
+        }
+        if minimumTransitionHeight > 0,
+           event.type == .leftMouseDown || event.type == .rightMouseDown,
+           !visibleContentFrame.contains(convertPoint(toScreen: event.locationInWindow)) {
+            performClose(nil)
+            return
+        }
         if event.type == .leftMouseDown {
             onPointerDown?()
         }
         super.sendEvent(event)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {
-            if onUnhandledEscape?() == true { return }
-            performClose(nil)
-            return
-        }
-        super.keyDown(with: event)
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -479,6 +457,27 @@ final class AnchoredStatusPanel: NSPanel {
     }
 
     // MARK: - Placement
+
+    // Keep the outgoing card inside the scroll viewport while the incoming
+    // card establishes its height. The window still expands on measurement.
+    func holdWindowForRouteTransition() {
+        guard isVisible, !pendingReveal, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        minimumTransitionHeight = frame.height
+        routeResizeTask?.cancel()
+        routeResizeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: StatusPanelContentMotion.settlingTime)
+            guard !Task.isCancelled, let self else { return }
+            self.minimumTransitionHeight = 0
+            self.routeResizeTask = nil
+            self.applyInitialContentSize()
+        }
+    }
+
+    var visibleContentFrame: NSRect {
+        guard minimumTransitionHeight > 0, let naturalHeight = layoutMetrics.contentHeight else { return frame }
+        let height = min(frame.height, naturalHeight)
+        return NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+    }
 
     /// Sizes the window from the content's current natural measurement, capped
     /// to the screen budget, without a display pass (#237).
@@ -511,7 +510,9 @@ final class AnchoredStatusPanel: NSPanel {
         if detailPlacement == nil, isVisible, !pendingReveal, lockedResizeFrame == nil {
             lockResizePlacement()
         }
-        let capped = cappedContentSize(contentSize)
+        var proposed = contentSize
+        proposed.height = max(contentSize.height, minimumTransitionHeight)
+        let capped = cappedContentSize(proposed)
         let scale = max(backingScaleFactor, 1)
         let size = NSSize(width: ceil(capped.width * scale) / scale,
                           height: ceil(capped.height * scale) / scale)
@@ -984,7 +985,6 @@ final class StatusPanelContentViewController: NSViewController {
     private static let classicBackdropMask = makeBackdropMask()
 
     let hostingController: NSViewController
-    var motionLayer: CALayer? { hostingController.view.layer }
 
     /// The user's chosen style. The effective style can differ when Reduce
     /// Transparency forces a solid fill.

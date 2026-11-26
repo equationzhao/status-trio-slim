@@ -543,10 +543,6 @@
 "wifi.connected" = "Подключено";
 "wifi.notConnected" = "Не подключено";
 "wifi.hiddenNetwork" = "Скрытая сеть";
-"wifi.details.show" = "Показать сведения";
-"wifi.details.hide" = "Скрыть сведения";
-"wifi.details.more" = "Больше сведений";
-"wifi.details.less" = "Меньше сведений";
 "wifi.detail.ssid" = "SSID";
 "wifi.detail.bssid" = "BSSID";
 "wifi.detail.band" = "Диапазон";
@@ -1376,8 +1372,6 @@
 "hardware.detail.temperatures" = "Температуры";
 "hardware.detail.fanUnavailable" = "Скорость вентилятора недоступна";
 "hardware.detail.average" = "Среднее";
-"hardware.detail.estimatedFrequency" = "Оцен. частота";
-"hardware.detail.cores" = "Ядра";
 "hardware.detail.user" = "Пользователь";
 "hardware.detail.system" = "Система";
 "hardware.detail.idle" = "Простой";

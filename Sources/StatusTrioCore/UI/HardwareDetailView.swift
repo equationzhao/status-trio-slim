@@ -14,7 +14,6 @@ struct HardwareDetailView: View {
     var diskRingColor: IconRGBA = HardwareRingColorConfiguration.solidStateDriveColor
     /// The visible page's ranked list; nil keeps offscreen previews static.
     var topApps: TopAppsObservable? = nil
-    var onTopAppsVisibilityChanged: (Bool) -> Void
     /// User-editable broadband caps, used as the network chart's full scale.
     var downloadCapMbps: Double = SettingsStore.defaultHardwareDownloadCapMbps
     var uploadCapMbps: Double = SettingsStore.defaultHardwareUploadCapMbps
@@ -24,7 +23,6 @@ struct HardwareDetailView: View {
     var historyWindowSeconds: TimeInterval = HardwareDetailHistoryStore.window
 
     @EnvironmentObject private var localization: Localization
-    @State private var showsAppRanking = false
     @StateObject private var history: HardwareDetailHistoryStore
 
     init(kind: HardwareDetailKind, hardware: HardwareMonitorObservable,
@@ -32,7 +30,6 @@ struct HardwareDetailView: View {
          metricColors: [HardwareMonitorMetric: IconRGBA] = [:],
          diskRingColor: IconRGBA = HardwareRingColorConfiguration.solidStateDriveColor,
          topApps: TopAppsObservable? = nil,
-         onTopAppsVisibilityChanged: @escaping (Bool) -> Void = { _ in },
          downloadCapMbps: Double = SettingsStore.defaultHardwareDownloadCapMbps,
          uploadCapMbps: Double = SettingsStore.defaultHardwareUploadCapMbps,
          networkChartFixedScale: Bool = false,
@@ -44,7 +41,6 @@ struct HardwareDetailView: View {
         self.metricColors = metricColors
         self.diskRingColor = diskRingColor
         self.topApps = topApps
-        self.onTopAppsVisibilityChanged = onTopAppsVisibilityChanged
         self.downloadCapMbps = downloadCapMbps
         self.uploadCapMbps = uploadCapMbps
         self.networkChartFixedScale = networkChartFixedScale
@@ -62,26 +58,11 @@ struct HardwareDetailView: View {
         VStack(alignment: .leading, spacing: 13) {
             content
             if let topApps, let metric = kind.topAppMetric {
-                let title = localization.string(metric == .memory ? .hardwareDetailTopAppsMemoryTitle : .hardwareDetailTopAppsTitle)
-                Button {
-                    showsAppRanking.toggle()
-                    onTopAppsVisibilityChanged(showsAppRanking)
-                } label: {
-                    Label(title, systemImage: showsAppRanking ? "chevron.down" : "chevron.forward")
-                        .font(.caption.weight(.medium))
-                        .padding(.vertical, 3)
-                        .padding(.trailing, 6)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(StatusPanelPressStyle())
-                .padding(.horizontal, 4)
-                if showsAppRanking {
-                    TopAppsListView(metric: metric, observable: topApps)
-                }
+                TopAppsListView(metric: metric, observable: topApps)
             }
         }
         .onAppear {
-            guard previewHistory == nil else { return }
+            guard previewHistory == nil, kind != .disk else { return }
             history.start(observable: hardware,
                           timestamp: kind.sampleDate,
                           values: kind.sampleValues,
@@ -90,7 +71,6 @@ struct HardwareDetailView: View {
         }
         .onDisappear {
             history.stop()
-            if showsAppRanking { onTopAppsVisibilityChanged(false) }
         }
     }
 
@@ -125,33 +105,32 @@ struct HardwareDetailView: View {
                     topMetric(localization.string(.hardwareDetailLogicalCores),
                               HardwareDetailFormat.integer(detail?.coreCount ?? Self.logicalCoreCount))
                 }
-            }
-            HardwareCPUCoreGroupRow(groups: coreGroups(detail, topology: topology),
-                                    coresLabel: localization.string(.hardwareDetailCores),
-                                    frequencyLabel: localization.string(.hardwareDetailEstimatedFrequency))
+                HardwareCPUCoreGroupRow(groups: buildCoreGroups(detail, topology: topology))
             #if DEBUG
-            if showsCoreLayoutSamples { coreLayoutSamples }
+                if showsCoreLayoutSamples { coreLayoutSamples }
             #endif
-            trendCard(title: localization.string(.hardwareDetailUsageTrend),
-                      scale: .percent)
-            VStack(alignment: .leading, spacing: 6) {
-                HardwareDetailRow(label: localization.string(.hardwareDetailUser),
-                                  value: HardwareDetailFormat.percent(detail?.breakdown.user))
-                HardwareDetailRow(label: localization.string(.hardwareDetailSystem),
-                                  value: HardwareDetailFormat.percent(detail?.breakdown.system))
-                HardwareDetailRow(label: localization.string(.hardwareDetailIdle),
-                                  value: HardwareDetailFormat.percent(detail?.breakdown.idle))
-                HardwareDetailRow(label: localization.string(.hardwareDetailComposition),
-                                  value: coreComposition(topology))
+                trendCard(title: localization.string(.hardwareDetailUsageTrend),
+                          scale: .percent)
             }
-            .padding(.horizontal, 4)
+            HardwareDetailCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    HardwareDetailRow(label: localization.string(.hardwareDetailUser),
+                                      value: HardwareDetailFormat.percent(detail?.breakdown.user))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailSystem),
+                                      value: HardwareDetailFormat.percent(detail?.breakdown.system))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailIdle),
+                                      value: HardwareDetailFormat.percent(detail?.breakdown.idle))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailComposition),
+                                      value: coreComposition(topology))
+                }
+            }
         }
     }
 
     /// One group per core class the topology actually reports. A machine with
     /// only efficiency cores shows one card, M1–M4 show two, and a topology
     /// with super cores shows three.
-    private func coreGroups(_ detail: CPUDetailReading?, topology: CPUCoreTopology?) -> [HardwareCPUCoreGroup] {
+    private func buildCoreGroups(_ detail: CPUDetailReading?, topology: CPUCoreTopology?) -> [HardwareCPUCoreGroup] {
         guard let topology, topology.isRecognized else { return [] }
         var groups: [HardwareCPUCoreGroup] = []
         if topology.superCoreCount > 0 {
@@ -159,7 +138,6 @@ struct HardwareDetailView: View {
                 id: "super",
                 title: localization.string(.hardwareDetailSuperCores),
                 average: detail?.groupUsage?.superAverage,
-                count: topology.superCoreCount,
                 frequency: nil,
                 tint: HardwareCPUCorePalette.superCore))
         }
@@ -168,7 +146,6 @@ struct HardwareDetailView: View {
                 id: "performance",
                 title: localization.string(.hardwareDetailPerformanceCores),
                 average: detail?.groupUsage?.performanceAverage,
-                count: topology.performanceCoreCount,
                 frequency: detail?.frequency?.performanceGHz,
                 tint: HardwareCPUCorePalette.performance))
         }
@@ -177,7 +154,6 @@ struct HardwareDetailView: View {
                 id: "efficiency",
                 title: localization.string(.hardwareDetailEfficiencyCores),
                 average: detail?.groupUsage?.efficiencyAverage,
-                count: topology.efficiencyCoreCount,
                 frequency: detail?.frequency?.efficiencyGHz,
                 tint: HardwareCPUCorePalette.efficiency))
         }
@@ -186,7 +162,6 @@ struct HardwareDetailView: View {
                 id: "other",
                 title: localization.string(.hardwareDetailOtherCores),
                 average: detail?.groupUsage?.otherAverage,
-                count: topology.otherCoreCount,
                 frequency: nil,
                 tint: HardwareCPUCorePalette.other))
         }
@@ -201,39 +176,27 @@ struct HardwareDetailView: View {
     /// Debug-only layout preview: renders the one/two/three-group rows at once
     /// so their widths can be compared in the real panel.
     private var coreLayoutSamples: some View {
-        let cores = localization.string(.hardwareDetailCores)
-        let frequency = localization.string(.hardwareDetailEstimatedFrequency)
-        func group(_ id: String, _ title: String, _ average: Double?, _ count: Int?,
-                   _ ghz: Double?, _ tint: Color) -> HardwareCPUCoreGroup {
-            HardwareCPUCoreGroup(id: id, title: title, average: average, count: count,
-                                 frequency: ghz, tint: tint)
-        }
-        let efficiency = localization.string(.hardwareDetailEfficiencyCores)
-        let performance = localization.string(.hardwareDetailPerformanceCores)
-        let superCore = localization.string(.hardwareDetailSuperCores)
+        let efficiency = HardwareCPUCoreGroup(
+            id: "e", title: localization.string(.hardwareDetailEfficiencyCores),
+            average: 42, frequency: 1.79, tint: HardwareCPUCorePalette.efficiency)
+        let performance = HardwareCPUCoreGroup(
+            id: "p", title: localization.string(.hardwareDetailPerformanceCores),
+            average: 24, frequency: 4.01, tint: HardwareCPUCorePalette.performance)
+        let superCore = HardwareCPUCoreGroup(
+            id: "s", title: localization.string(.hardwareDetailSuperCores),
+            average: 65, frequency: nil, tint: HardwareCPUCorePalette.superCore)
+        let other = HardwareCPUCoreGroup(
+            id: "o", title: localization.string(.hardwareDetailOtherCores),
+            average: 18, frequency: nil, tint: HardwareCPUCorePalette.other)
         return VStack(alignment: .leading, spacing: 10) {
             Text("1").font(.caption).foregroundStyle(.secondary)
-            HardwareCPUCoreGroupRow(
-                groups: [group("e", efficiency, 42, 4, 1.79, HardwareCPUCorePalette.efficiency)],
-                coresLabel: cores, frequencyLabel: frequency)
+            HardwareCPUCoreGroupRow(groups: [efficiency])
             Text("2").font(.caption).foregroundStyle(.secondary)
-            HardwareCPUCoreGroupRow(
-                groups: [group("p", performance, 24, 12, 4.01, HardwareCPUCorePalette.performance),
-                         group("e", efficiency, 42, 4, 1.79, HardwareCPUCorePalette.efficiency)],
-                coresLabel: cores, frequencyLabel: frequency)
+            HardwareCPUCoreGroupRow(groups: [performance, efficiency])
             Text("3").font(.caption).foregroundStyle(.secondary)
-            HardwareCPUCoreGroupRow(
-                groups: [group("s", superCore, 65, 4, nil, HardwareCPUCorePalette.superCore),
-                         group("p", performance, 24, 12, 4.01, HardwareCPUCorePalette.performance),
-                         group("e", efficiency, 42, 4, 1.79, HardwareCPUCorePalette.efficiency)],
-                coresLabel: cores, frequencyLabel: frequency)
+            HardwareCPUCoreGroupRow(groups: [superCore, performance, efficiency])
             Text("4").font(.caption).foregroundStyle(.secondary)
-            HardwareCPUCoreGroupRow(
-                groups: [group("s", superCore, 65, 4, nil, HardwareCPUCorePalette.superCore),
-                         group("p", performance, 24, 12, 4.01, HardwareCPUCorePalette.performance),
-                         group("e", efficiency, 42, 4, 1.79, HardwareCPUCorePalette.efficiency),
-                         group("o", localization.string(.hardwareDetailOtherCores), 18, 2, nil, HardwareCPUCorePalette.other)],
-                coresLabel: cores, frequencyLabel: frequency)
+            HardwareCPUCoreGroupRow(groups: [superCore, performance, efficiency, other])
         }
     }
     #endif
@@ -263,18 +226,19 @@ struct HardwareDetailView: View {
                     topMetric(localization.string(.hardwareDetailDevice),
                               detail?.deviceName ?? snapshot[.gpuUsage].sensorLabel ?? HardwareDetailFormat.dash)
                 }
+                trendCard(title: localization.string(.hardwareDetailUsageTrend),
+                          scale: .percent)
             }
-            trendCard(title: localization.string(.hardwareDetailUsageTrend),
-                      scale: .percent)
-            VStack(alignment: .leading, spacing: 6) {
-                HardwareDetailRow(label: localization.string(.hardwareDetailRenderer),
-                                  value: HardwareDetailFormat.percent(detail?.rendererUtilization))
-                HardwareDetailRow(label: localization.string(.hardwareDetailTiler),
-                                  value: HardwareDetailFormat.percent(detail?.tilerUtilization))
-                HardwareDetailRow(label: localization.string(.hardwareDetailGPUMemory),
-                                  value: HardwareDetailFormat.memoryBytes(detail?.inUseSystemMemoryBytes))
+            HardwareDetailCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    HardwareDetailRow(label: localization.string(.hardwareDetailRenderer),
+                                      value: HardwareDetailFormat.percent(detail?.rendererUtilization))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailTiler),
+                                      value: HardwareDetailFormat.percent(detail?.tilerUtilization))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailGPUMemory),
+                                      value: HardwareDetailFormat.memoryBytes(detail?.inUseSystemMemoryBytes))
+                }
             }
-            .padding(.horizontal, 4)
         }
     }
 
@@ -293,22 +257,23 @@ struct HardwareDetailView: View {
                               HardwareDetailFormat.memoryBytes(detail?.totalBytes))
                     topMetric(localization.string(.hardwareDetailPressure), pressureText(detail?.pressure))
                 }
+                trendCard(title: localization.string(.hardwareDetailUsageTrend),
+                          scale: .percent)
             }
-            trendCard(title: localization.string(.hardwareDetailUsageTrend),
-                      scale: .percent)
-            VStack(alignment: .leading, spacing: 6) {
-                HardwareDetailRow(label: localization.string(.hardwareDetailAppMemory),
-                                  value: HardwareDetailFormat.memoryBytes(detail?.appBytes))
-                HardwareDetailRow(label: localization.string(.hardwareDetailWired),
-                                  value: HardwareDetailFormat.memoryBytes(detail?.wiredBytes))
-                HardwareDetailRow(label: localization.string(.hardwareDetailCompressed),
-                                  value: HardwareDetailFormat.memoryBytes(detail?.compressedBytes))
-                HardwareDetailRow(label: localization.string(.hardwareDetailCached),
-                                  value: HardwareDetailFormat.memoryBytes(detail?.cachedBytes))
-                HardwareDetailRow(label: localization.string(.hardwareDetailSwapUsed),
-                                  value: HardwareDetailFormat.memoryBytes(detail?.swapUsedBytes))
+            HardwareDetailCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    HardwareDetailRow(label: localization.string(.hardwareDetailAppMemory),
+                                      value: HardwareDetailFormat.memoryBytes(detail?.appBytes))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailWired),
+                                      value: HardwareDetailFormat.memoryBytes(detail?.wiredBytes))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailCompressed),
+                                      value: HardwareDetailFormat.memoryBytes(detail?.compressedBytes))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailCached),
+                                      value: HardwareDetailFormat.memoryBytes(detail?.cachedBytes))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailSwapUsed),
+                                      value: HardwareDetailFormat.memoryBytes(detail?.swapUsedBytes))
+                }
             }
-            .padding(.horizontal, 4)
         }
     }
 
@@ -337,19 +302,20 @@ struct HardwareDetailView: View {
                         buildRate(.hardwareDetailUpload, value: upload, icon: "arrow.up",
                                   color: metricColor(.uploadSpeed))
                     }
+                    trendCard(title: localization.string(.hardwareDetailSpeedTrend),
+                              scale: .auto)
                 }
             }
-            trendCard(title: localization.string(.hardwareDetailSpeedTrend),
-                      scale: .auto)
-            VStack(alignment: .leading, spacing: 6) {
-                HardwareDetailRow(label: localization.string(.hardwareDetailInterfaces),
-                                  value: interfaceText(detail?.interfaces))
-                HardwareDetailRow(label: localization.string(.hardwareDetailSessionDownload),
-                                  value: HardwareDetailFormat.bytes(detail?.sessionReceivedBytes))
-                HardwareDetailRow(label: localization.string(.hardwareDetailSessionUpload),
-                                  value: HardwareDetailFormat.bytes(detail?.sessionSentBytes))
+            HardwareDetailCard {
+                VStack(alignment: .leading, spacing: 6) {
+                    HardwareDetailRow(label: localization.string(.hardwareDetailInterfaces),
+                                      value: interfaceText(detail?.interfaces))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailSessionDownload),
+                                      value: HardwareDetailFormat.bytes(detail?.sessionReceivedBytes))
+                    HardwareDetailRow(label: localization.string(.hardwareDetailSessionUpload),
+                                      value: HardwareDetailFormat.bytes(detail?.sessionSentBytes))
+                }
             }
-            .padding(.horizontal, 4)
         }
     }
 
@@ -383,21 +349,21 @@ struct HardwareDetailView: View {
                         topMetric(localization.string(.hardwareDetailFanMaximum), HardwareDetailFormat.rpm(maximum))
                     }
                 }
-            }
-            if fan.rows.isEmpty {
-                Text(localization.string(fan.isFanless ? .hardwareMonitorFanless : .hardwareDetailFanUnavailable))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 3)
-            } else {
-                fanCards(fan.rows.map { row in
-                    FanItem(index: row.index,
-                            title: row.sensorLabel
-                                ?? String(format: localization.string(.hardwareDetailFanIndex), row.index + 1),
-                            rpm: row.rpm,
-                            maxRPM: row.maxRPM,
-                            availability: row.availability)
-                })
+                if fan.rows.isEmpty {
+                    Text(localization.string(fan.isFanless ? .hardwareMonitorFanless : .hardwareDetailFanUnavailable))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 3)
+                } else {
+                    fanCards(fan.rows.map { row in
+                        FanItem(index: row.index,
+                                title: row.sensorLabel
+                                    ?? String(format: localization.string(.hardwareDetailFanIndex), row.index + 1),
+                                rpm: row.rpm,
+                                maxRPM: row.maxRPM,
+                                availability: row.availability)
+                    })
+                }
             }
             temperatureCard
         }
@@ -448,41 +414,31 @@ struct HardwareDetailView: View {
     }
 
     private var temperatureCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(localization.string(.hardwareDetailTemperatures))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            HardwareDetailRow(label: localization.string(.hardwareMonitorTemperature),
-                              value: HardwareDetailFormat.temperature(snapshot[.cpuTemperature].value))
-            HardwareDetailRow(label: localization.string(.hardwareMonitorGPUTemperature),
-                              value: HardwareDetailFormat.temperature(snapshot[.gpuTemperature].value))
-            HardwareDetailRow(label: localization.string(.hardwareMonitorBatteryTemperature),
-                              value: HardwareDetailFormat.temperature(snapshot[.batteryTemperature].value))
+        HardwareDetailCard {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(localization.string(.hardwareDetailTemperatures))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                HardwareDetailRow(label: localization.string(.hardwareMonitorTemperature),
+                                  value: HardwareDetailFormat.temperature(snapshot[.cpuTemperature].value))
+                HardwareDetailRow(label: localization.string(.hardwareMonitorGPUTemperature),
+                                  value: HardwareDetailFormat.temperature(snapshot[.gpuTemperature].value))
+                HardwareDetailRow(label: localization.string(.hardwareMonitorBatteryTemperature),
+                                  value: HardwareDetailFormat.temperature(snapshot[.batteryTemperature].value))
+            }
         }
-        .padding(.horizontal, 4)
     }
 
     // MARK: - Disk
 
     private var diskContent: some View {
         let detail = snapshot.diskDetail
-        let capacity = detail?.capacity
         let volumes = detail?.volumes ?? []
+        let primary = volumes.first { $0.mountPath == "/" }
+        let otherVolumes = volumes.filter { $0.mountPath != "/" }
         let speeds = detail?.volumeSpeeds ?? [:]
         return VStack(alignment: .leading, spacing: 13) {
-            if let first = volumes.first {
-                HardwareDetailCard(onBack: onBack) {
-                    volumeRow(first, speed: speeds[first.mountPath], isPrimary: true)
-                }
-            } else {
-                buildHero(.hardwareDetailFreeSpace, value: HardwareDetailFormat.bytes(capacity?.freeBytes),
-                          fraction: capacity?.usedFraction) {
-                    HStack(alignment: .top, spacing: 9) {
-                        topMetric(localization.string(.hardwareDetailTotal), HardwareDetailFormat.bytes(capacity?.totalBytes))
-                        topMetric(localization.string(.hardwareDetailUsage), HardwareDetailFormat.fractionPercent(capacity?.usedFraction))
-                    }
-                }
-            }
+            buildPrimaryDiskCard(primary, capacity: detail?.capacity)
             HardwareDetailCard {
                 HStack(alignment: .top, spacing: 13) {
                     buildRate(.hardwareDetailReadSpeed, value: detail?.readBytesPerSecond ?? snapshot[.diskRead].value,
@@ -491,57 +447,70 @@ struct HardwareDetailView: View {
                               icon: "arrow.up", color: accentColor)
                 }
             }
-            ForEach(volumes.dropFirst()) { volume in
-                volumeRow(volume, speed: speeds[volume.mountPath])
-                    .padding(.horizontal, 4)
+            if !otherVolumes.isEmpty {
+                HardwareDetailCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(otherVolumes) { volume in
+                            buildVolumeRow(volume, speed: speeds[volume.mountPath])
+                        }
+                    }
+                }
             }
         }
     }
 
-    private func volumeRow(_ volume: DiskVolumeReading, speed: DiskThroughputReading?,
-                           isPrimary: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if isPrimary {
+    private func buildPrimaryDiskCard(_ volume: DiskVolumeReading?, capacity: DiskCapacityReading?) -> some View {
+        let freeBytes = volume?.freeBytes ?? capacity?.freeBytes
+        let totalBytes = volume?.totalBytes ?? capacity?.totalBytes
+        let usedFraction = volume?.usedFraction ?? capacity?.usedFraction
+        let freeFraction = diskFreeFraction(freeBytes: freeBytes, totalBytes: totalBytes)
+        let fileSystem = volume?.fileSystem ?? capacity?.fileSystem
+        return HardwareDetailCard(onBack: onBack) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     VStack(alignment: .leading, spacing: 0) {
                         detailTitle
-                        Text(volume.name)
+                        Text(volume?.name ?? localization.string(.hardwareDetailFreeSpace))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                } else {
-                    Text(volume.name)
-                        .font(.system(size: 13, weight: .medium))
+                    Spacer(minLength: 8)
+                    Text(HardwareDetailFormat.fractionPercent(usedFraction))
+                        .font(.system(size: 25, weight: .semibold))
+                        .monospacedDigit()
                         .lineLimit(1)
-                        .truncationMode(.middle)
                 }
+                HardwareDetailProgressBar(fraction: usedFraction ?? 0, tint: volumeTint(freeFraction))
+                HStack {
+                    buildVolumeCapacity(freeBytes: freeBytes, totalBytes: totalBytes, freeFraction: freeFraction)
+                    Spacer(minLength: 5)
+                    Text(fileSystem?.uppercased() ?? HardwareDetailFormat.dash)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private func buildVolumeRow(_ volume: DiskVolumeReading, speed: DiskThroughputReading?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(volume.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 if volume.isExternal {
                     Text(localization.string(.hardwareDetailDiskExternal))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                if isPrimary {
-                    Text(HardwareDetailFormat.fractionPercent(volume.usedFraction))
-                        .font(.system(size: 25, weight: .semibold))
-                        .monospacedDigit()
-                } else {
-                    buildVolumeCapacity(volume)
-                }
+                buildVolumeCapacity(freeBytes: volume.freeBytes, totalBytes: volume.totalBytes,
+                                    freeFraction: volume.freeFraction)
             }
-            HardwareDetailProgressBar(fraction: volume.usedFraction, tint: volumeTint(volume))
-            if isPrimary {
-                HStack {
-                    buildVolumeCapacity(volume)
-                    Spacer(minLength: 5)
-                    if let fileSystem = volume.fileSystem {
-                        Text(fileSystem.uppercased())
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
+            HardwareDetailProgressBar(fraction: volume.usedFraction, tint: volumeTint(volume.freeFraction))
             if let speed {
                 HStack(spacing: 10) {
                     Label(HardwareDetailFormat.rate(speed.readBytesPerSecond), systemImage: "arrow.down")
@@ -561,21 +530,26 @@ struct HardwareDetailView: View {
         }
     }
 
-    private func buildVolumeCapacity(_ volume: DiskVolumeReading) -> some View {
+    private func buildVolumeCapacity(freeBytes: UInt64?, totalBytes: UInt64?, freeFraction: Double?) -> some View {
         Text(localization.format(.hardwareDetailDiskAvailable,
-                                 HardwareDetailFormat.bytes(volume.freeBytes),
-                                 HardwareDetailFormat.bytes(volume.totalBytes)))
+                                 HardwareDetailFormat.bytes(freeBytes),
+                                 HardwareDetailFormat.bytes(totalBytes)))
             .font(.caption.monospacedDigit())
-            .foregroundStyle(volume.freeFraction <= 0.10 ? Color.red : Color.secondary)
+            .foregroundStyle((freeFraction ?? 1) <= 0.10 ? Color.red : Color.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
 
-    /// Free-space severity tint: red at 10% free or less, orange at 20% or less,
-    /// otherwise the user's disk accent colour so it matches the ring.
-    private func volumeTint(_ volume: DiskVolumeReading) -> Color {
-        if volume.freeFraction <= 0.10 { return .red }
-        if volume.freeFraction <= 0.20 { return .orange }
+    private func diskFreeFraction(freeBytes: UInt64?, totalBytes: UInt64?) -> Double? {
+        guard let freeBytes, let totalBytes, totalBytes > 0 else { return nil }
+        return Double(freeBytes) / Double(totalBytes)
+    }
+
+    private func volumeTint(_ freeFraction: Double?) -> Color {
+        if let freeFraction {
+            if freeFraction <= 0.10 { return .red }
+            if freeFraction <= 0.20 { return .orange }
+        }
         return accentColor
     }
 
@@ -689,7 +663,6 @@ struct HardwareDetailView: View {
                 historyWindow: history.historyWindow)
                 .frame(height: 62)
         }
-        .padding(.horizontal, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
     }

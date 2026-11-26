@@ -49,9 +49,6 @@ struct PanelWiFiNetworkRow: Equatable, Sendable {
 
 struct WiFiPanelState: Equatable, Sendable {
     let detail: PanelDetailState
-    let collapsedDetailRowCount: Int
-    let showMoreTitle: String
-    let showLessTitle: String
     let personalHotspotRows: [PanelWiFiNetworkRow]
     let knownRows: [PanelWiFiNetworkRow]
     let otherRows: [PanelWiFiNetworkRow]
@@ -65,9 +62,6 @@ struct WiFiPanelState: Equatable, Sendable {
 
     init(
         detail: PanelDetailState,
-        collapsedDetailRowCount: Int = 9,
-        showMoreTitle: String = "",
-        showLessTitle: String = "",
         personalHotspotRows: [PanelWiFiNetworkRow] = [],
         knownRows: [PanelWiFiNetworkRow],
         otherRows: [PanelWiFiNetworkRow],
@@ -80,9 +74,6 @@ struct WiFiPanelState: Equatable, Sendable {
         showsConnectionDetails: Bool = false
     ) {
         self.detail = detail
-        self.collapsedDetailRowCount = collapsedDetailRowCount
-        self.showMoreTitle = showMoreTitle
-        self.showLessTitle = showLessTitle
         self.personalHotspotRows = personalHotspotRows
         self.knownRows = knownRows
         self.otherRows = otherRows
@@ -93,9 +84,5 @@ struct WiFiPanelState: Equatable, Sendable {
         self.message = message
         self.messageIntent = messageIntent
         self.showsConnectionDetails = showsConnectionDetails
-    }
-
-    func visibleDetailRows(expanded: Bool) -> [PanelDetailRow] {
-        Array(detail.rows.prefix(expanded ? detail.rows.count : collapsedDetailRowCount))
     }
 }

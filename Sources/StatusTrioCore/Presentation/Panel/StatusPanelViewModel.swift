@@ -133,7 +133,6 @@ final class StatusPanelViewModel: ObservableObject {
     /// The window owner places the attached detail from here; reading route
     /// from a `@Published` subscriber would see the not-yet-committed value.
     var routeDidChange: ((StatusPanelRoute) -> Void)?
-    @Published private(set) var wifiDisclosure = WiFiPanelDisclosureState()
     /// The panel background actually drawn, after Reduce Transparency collapses
     /// it to `.solid`. The SwiftUI card layer reads this to pick the matching
     /// card surface instead of guessing from `ColorScheme`.
@@ -179,18 +178,6 @@ final class StatusPanelViewModel: ObservableObject {
     /// panel's @Published snapshot: a 2-second tick must not re-render other
     /// sections or the icon.
     var hardwareMonitor: HardwareMonitorObservable { store.hardwareMetrics.observable }
-    private var expandedTopAppsKind: HardwareDetailKind?
-
-    func setTopAppsExpanded(_ expanded: Bool, for kind: HardwareDetailKind) {
-        if expanded {
-            guard activeDetailKind == kind else { return }
-            expandedTopAppsKind = kind
-        } else if expandedTopAppsKind == kind {
-            expandedTopAppsKind = nil
-        }
-        updateHardwareMetricsDemand()
-    }
-
     var topApps: TopAppsObservable { store.topApps.observable }
     /// Card tiles in the user's chosen order, filtered to enabled metrics.
     @Published private(set) var hardwareMonitorMetrics: [HardwareMonitorMetric]
@@ -761,19 +748,12 @@ final class StatusPanelViewModel: ObservableObject {
         refreshBatteryDetails()
     }
 
-    func showWiFiPage(showsDetailsInitially: Bool) {
+    func showWiFiPage() {
         guard settings.visiblePopupSections.contains(.network) else {
             showSummaryPage()
             return
         }
         guard !closeOpenDetailIfAlreadyShowing(.wifi) else { return }
-        let opensNewPage = route != .wifi
-        if opensNewPage {
-            wifiDisclosure = WiFiPanelDisclosureState(
-                showsDetails: showsDetailsInitially,
-                showsMore: false
-            )
-        }
         guard transition(to: .wifi) else { return }
         actions.wifiDetailsOpened()
         refreshWiFiDetails()
@@ -819,20 +799,6 @@ final class StatusPanelViewModel: ObservableObject {
         guard detailPresentation != presentation else { return }
         detailPresentation = presentation
         updateHardwareMetricsDemand()
-    }
-
-    func setWiFiShowsDetails(_ showsDetails: Bool) {
-        guard wifiDisclosure.showsDetails != showsDetails else { return }
-        var next = wifiDisclosure
-        next.showsDetails = showsDetails
-        wifiDisclosure = next
-    }
-
-    func setWiFiShowsMore(_ showsMore: Bool) {
-        guard wifiDisclosure.showsMore != showsMore else { return }
-        var next = wifiDisclosure
-        next.showsMore = showsMore
-        wifiDisclosure = next
     }
 
     /// Re-enters the lightweight route after a close released the detail view
@@ -1236,8 +1202,7 @@ final class StatusPanelViewModel: ObservableObject {
         // Only the visible detail page pays for its structured payload and the
         // per-page expensive work (frequency for CPU, session totals for network).
         store.hardwareMetrics.setDetailDemand(detailVisible ? detailKind : nil)
-        let showsAppRanking = detailVisible && showsHardwareTopApps && expandedTopAppsKind == detailKind
-        store.topApps.setDemand(showsAppRanking ? detailKind?.topAppMetric : nil)
+        store.topApps.setDemand(detailVisible && showsHardwareTopApps ? detailKind?.topAppMetric : nil)
         // Background history belongs to the app-lifetime controller, so closing
         // the panel (which stops this view model's subscriptions) cannot kill it.
         let summary = HardwareMetricDemandResolver.PanelSummaryInputs(
@@ -1641,11 +1606,7 @@ final class StatusPanelViewModel: ObservableObject {
             actions.wifiDetailsClosed()
         case .ethernet:
             actions.wiredDetailsClosed()
-        case .hardwareDetail:
-            expandedTopAppsKind = nil
-        case .inputSource:
-            break
-        case .summary:
+        case .hardwareDetail, .inputSource, .summary:
             break
         }
     }
@@ -2014,9 +1975,6 @@ private extension WiFiPanelState {
     func releasingLists() -> Self {
         WiFiPanelState(
             detail: detail.releasingRows(),
-            collapsedDetailRowCount: collapsedDetailRowCount,
-            showMoreTitle: showMoreTitle,
-            showLessTitle: showLessTitle,
             personalHotspotRows: [],
             knownRows: [],
             otherRows: [],

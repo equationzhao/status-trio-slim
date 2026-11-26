@@ -25,6 +25,9 @@ struct BatteryStatusView: View {
 
             if let infoBar = state.powerInfoBar, !infoBar.isEmpty {
                 PowerInfoBarView(state: infoBar)
+                    .padding(8)
+                    .modifier(StatusPanelContentMotion())
+                    .modifier(StatusPanelSurface(cornerRadius: 18))
             }
 
             if chargeToFullNow.showsActionArea {
@@ -37,15 +40,13 @@ struct BatteryStatusView: View {
     }
 
     private var summaryRow: some View {
-        HStack(alignment: .center, spacing: PanelSummaryActionMetrics.actionSpacing) {
+        HStack(alignment: .center, spacing: 10) {
             Button(action: onOpenBatteryDetails) {
                 HStack(spacing: 10) {
                     PanelSymbolView(source: state.symbol)
                         .foregroundStyle(state.tint.color(caution: cautionColor))
-                        .frame(
-                            width: PanelSummaryActionMetrics.hitTarget,
-                            height: PanelSummaryActionMetrics.hitTarget
-                        )
+                        .frame(width: 32, height: 32)
+                        .background(.primary.opacity(0.07), in: Circle())
                         .accessibilityHidden(true)
 
                     if let highPowerMode {
@@ -67,29 +68,20 @@ struct BatteryStatusView: View {
                     }
 
                     Spacer(minLength: 4)
-                    if hasDetails {
-                        Image(systemName: "chevron.forward")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                    }
                 }
-                .padding(.leading, 6)
-                .padding(.trailing, 12)
-                .padding(.vertical, 3)
-                .frame(minHeight: 51)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .frame(minHeight: 56)
+                .modifier(StatusPanelContentMotion(isPrimary: true))
                 .modifier(StatusPanelSurface(
-                    cornerRadius: 22,
+                    cornerRadius: 28,
+                    isCapsule: true,
                     isInteractive: hasDetails,
                     glassAnchor: hasDetails ? .battery : nil
                 ))
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
             }
-            .buttonStyle(StatusPanelPressStyle(
-                cornerRadius: 18,
-                usesNativeGlassFeedback: true,
-                glassAnchor: hasDetails ? .battery : nil
-            ))
+            .buttonStyle(StatusPanelPressStyle(cornerRadius: 28, usesNativeGlassFeedback: true))
             .disabled(!hasDetails)
             .accessibilityLabel(state.accessibilityLabel)
             .accessibilityValue(state.accessibilityValue)
@@ -99,8 +91,6 @@ struct BatteryStatusView: View {
             }
         }
     }
-
-    var showsDetailAffordance: Bool { hasDetails }
 }
 
 /// The battery row's title and subtitle, with the High Power Mode state folded
@@ -142,14 +132,17 @@ private struct LowPowerQuickButton: View {
             Image(systemName: isSelected ? "leaf.fill" : "leaf")
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(isSelected ? Color.primary : Color.secondary)
-                .frame(width: 44, height: 44)
-                .modifier(StatusPanelSurface(cornerRadius: 22, isInteractive: true))
-                .background {
-                    Circle().fill(Color.green.opacity(isSelected ? 0.38 : 0))
-                }
+                .frame(width: 56, height: 56)
+                .modifier(StatusPanelContentMotion())
+                .modifier(StatusPanelSurface(
+                    cornerRadius: 28,
+                    isCapsule: true,
+                    tint: isSelected ? .green.opacity(0.34) : nil,
+                    isInteractive: true
+                ))
                 .contentShape(Circle())
         }
-        .buttonStyle(StatusPanelPressStyle(cornerRadius: 22, usesNativeGlassFeedback: true))
+        .buttonStyle(StatusPanelPressStyle(cornerRadius: 28, usesNativeGlassFeedback: true))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: isSelected)
         .disabled(controller.isApplying)
         .accessibilityLabel(localization.string(.lowPowerModeToggle))

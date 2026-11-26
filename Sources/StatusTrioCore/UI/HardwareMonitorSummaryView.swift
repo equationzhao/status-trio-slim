@@ -66,9 +66,10 @@ struct HardwareMonitorSummaryView: View {
                 })
             }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, items.isEmpty || showsRings && !ringSlots.isEmpty ? 8 : 3)
-        .modifier(StatusPanelSurface(cornerRadius: 22, glassAnchor: .hardware))
+        .padding(.horizontal, 12)
+        .padding(.vertical, items.isEmpty || showsRings && !ringSlots.isEmpty ? 12 : 6)
+        .modifier(StatusPanelContentMotion(isPrimary: true))
+        .modifier(StatusPanelSurface(cornerRadius: 24, glassAnchor: .hardware))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(localization.string(.hardwareMonitorTitle))
     }
@@ -111,28 +112,28 @@ struct CompactSummaryInfoBar: View {
 struct HardwareSummaryMetricCell: View {
     let item: HardwareSummaryMetricPresentation
 
-    static let barHeight: CGFloat = 28
-    static let contentHeight: CGFloat = 26
+    static let barHeight: CGFloat = 34
+    static let contentHeight: CGFloat = 32
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             Image(systemName: item.symbol)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(.secondary)
+                .frame(width: 12)
                 .accessibilityHidden(true)
-            Text(item.valueText)
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.primary)
-                .opacity(item.isStale ? 0.45 : 1)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if !item.unitText.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(item.valueText)
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .opacity(item.isStale ? 0.45 : 1)
+                    .frame(width: 46, alignment: .leading)
                 Text(item.unitText)
-                    .font(.system(size: 9, design: .monospaced))
+                    .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .frame(height: 12)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.9)
         }
         .frame(maxWidth: .infinity)
         .frame(height: Self.contentHeight)

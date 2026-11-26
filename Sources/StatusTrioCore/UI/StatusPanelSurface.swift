@@ -37,6 +37,8 @@ extension EnvironmentValues {
 
 struct StatusPanelSurface: ViewModifier {
     var cornerRadius: CGFloat
+    var isCapsule = false
+    var tint: Color?
     var isInteractive = false
     var glassAnchor: StatusPanelGlassAnchor?
     @Environment(\.panelCardSurfaceStyle) private var style
@@ -45,78 +47,49 @@ struct StatusPanelSurface: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if isCapsule {
+            applySurface(to: content, in: Capsule(style: .continuous))
+        } else {
+            applySurface(to: content, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+
+    @ViewBuilder
+    private func applySurface<S: Shape>(to content: Content, in shape: S) -> some View {
         if #available(macOS 26.0, *), usesGlass {
             content.modifier(StatusPanelGlassSurface(
                 shape: shape,
+                tint: tint,
                 isInteractive: isInteractive,
                 anchor: glassAnchor
             ))
         } else {
             let highlight: Color = scheme == .dark ? .white : .black
-            content.background(shape.fill(highlight.opacity(style == .solid ? 0.065 : 0.075)))
+            content.background(shape.fill(tint ?? highlight.opacity(style == .solid ? 0.065 : 0.075)))
         }
     }
 }
 
 @available(macOS 26.0, *)
-struct StatusPanelGlassSurface: ViewModifier {
-    let shape: RoundedRectangle
+private struct StatusPanelGlassSurface<S: Shape>: ViewModifier {
+    let shape: S
     var tint: Color?
     var isInteractive = false
     var anchor: StatusPanelGlassAnchor?
     @Environment(\.statusPanelGlassNamespace) private var namespace
 
     @ViewBuilder func body(content: Content) -> some View {
-        let glass = Glass.clear.tint(tint).interactive(isInteractive)
+        let glass = Glass.regular.tint(tint).interactive(isInteractive)
         if let anchor, let namespace {
-            // Match the surface in window coordinates and leave its labels in
-            // their own layout during the page crossfade.
-            content.background {
-                Color.clear
-                    .glassEffect(glass, in: shape)
-                    .glassEffectID(anchor, in: namespace)
-                    .glassEffectTransition(.matchedGeometry)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            content
+                .glassEffect(glass, in: shape)
+                .glassEffectID(anchor, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
         } else {
-            content.glassEffect(glass, in: shape)
+            content
+                .glassEffect(glass, in: shape)
+                .glassEffectTransition(.materialize)
         }
-    }
-}
-
-/// A soft contrast wash behind the panel, drawn without blurring the desktop.
-struct StatusPanelContrastWash: View {
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        GeometryReader { geometry in
-            let horizontal = makeStops(length: geometry.size.width)
-            let vertical = makeStops(length: geometry.size.height)
-            (scheme == .dark ? Color.black : Color.white)
-                .opacity(0.14)
-                .mask {
-                    LinearGradient(stops: horizontal, startPoint: .leading, endPoint: .trailing)
-                        .mask {
-                            LinearGradient(stops: vertical, startPoint: .top, endPoint: .bottom)
-                        }
-                }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private func makeStops(length: CGFloat) -> [Gradient.Stop] {
-        let feather = min(0.5, 36 / max(1, length))
-        return [
-            .init(color: .clear, location: 0),
-            .init(color: .black.opacity(0.5), location: feather / 2),
-            .init(color: .black, location: feather),
-            .init(color: .black, location: 1 - feather),
-            .init(color: .black.opacity(0.5), location: 1 - feather / 2),
-            .init(color: .clear, location: 1)
-        ]
     }
 }
 
@@ -135,13 +108,11 @@ struct StatusPanelPressStyle: ButtonStyle {
     var cornerRadius: CGFloat = 9
     var hoverEnabled: Bool = true
     var usesNativeGlassFeedback = false
-    var glassAnchor: StatusPanelGlassAnchor?
     @Environment(\.statusPanelUsesGlass) private var usesGlass
-    @Environment(\.statusPanelGlassNamespace) private var namespace
 
     @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        if usesNativeGlassFeedback && usesGlass && (glassAnchor == nil || namespace == nil) {
+        if #available(macOS 26.0, *), usesNativeGlassFeedback && usesGlass {
             configuration.label
         } else {
             PressBody(configuration: configuration, cornerRadius: cornerRadius, hoverEnabled: hoverEnabled)
@@ -171,5 +142,51 @@ struct StatusPanelPressStyle: ButtonStyle {
                 )
                 .onHover { isHovered = hoverEnabled && $0 }
         }
+    }
+}
+
+private enum StatusPanelContentPhase {
+    case entering, visible, leaving
+}
+
+private struct StatusPanelContentPhaseKey: EnvironmentKey {
+    static let defaultValue = StatusPanelContentPhase.visible
+}
+
+private struct StatusPanelPagePhase: ViewModifier {
+    let phase: StatusPanelContentPhase
+
+    func body(content: Content) -> some View {
+        content.environment(\.statusPanelContentPhase, phase)
+    }
+}
+
+private extension EnvironmentValues {
+    var statusPanelContentPhase: StatusPanelContentPhase {
+        get { self[StatusPanelContentPhaseKey.self] }
+        set { self[StatusPanelContentPhaseKey.self] = newValue }
+    }
+}
+
+struct StatusPanelContentMotion: ViewModifier {
+    static let geometry = Animation.interpolatingSpring(mass: 1, stiffness: 634, damping: 50.36)
+    static let settlingTime: Duration = .milliseconds(360)
+
+    static var pageTransition: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: StatusPanelPagePhase(phase: .entering),
+                                 identity: StatusPanelPagePhase(phase: .visible)),
+            removal: .modifier(active: StatusPanelPagePhase(phase: .leaving),
+                               identity: StatusPanelPagePhase(phase: .visible))
+        )
+    }
+
+    var isPrimary = false
+    @Environment(\.statusPanelContentPhase) private var phase
+
+    func body(content: Content) -> some View {
+        content.opacity(phase == .visible ? 1 : 0)
+            .animation(phase == .visible ? .easeOut(duration: 0.15).delay(isPrimary ? 0.055 : 0.085)
+                                         : .easeOut(duration: 0.09), value: phase)
     }
 }

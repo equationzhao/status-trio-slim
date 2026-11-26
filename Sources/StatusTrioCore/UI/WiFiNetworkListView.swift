@@ -17,10 +17,6 @@ struct WiFiNetworkListView: View {
     let onRefresh: () -> Void
     let onOpenSharingSettings: () -> Void
     let onCopyValue: (String) -> Void
-    let showsDetails: Bool
-    let showsMore: Bool
-    let onSetShowsDetails: (Bool) -> Void
-    let onSetShowsMore: (Bool) -> Void
 
     /// The panel owns one outer scroll surface (#237); this page must not add a
     /// second one on top of it.
@@ -30,7 +26,7 @@ struct WiFiNetworkListView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HardwareDetailCard(onBack: onBack, hasControls: true) {
+            HardwareDetailCard(onBack: onBack) {
                 VStack(alignment: .leading, spacing: 8) {
                     header
                     Toggle(
@@ -60,31 +56,32 @@ struct WiFiNetworkListView: View {
                     } message: {
                         Text(localization.string(.wifiPowerOffConfirmMessage))
                     }
+                    if statusPanelManagesScrolling {
+                        networkSections
+                    } else {
+                        ScrollView { networkSections }
+                            .frame(maxHeight: 330)
+                    }
                 }
             }
 
-            if statusPanelManagesScrolling {
-                networkSections
-            } else {
-                ScrollView {
-                    networkSections
+            HardwareDetailCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    if state.showsConnectionDetails {
+                        PanelDetailRowsView(detailRows: state.detail.rows, onCopyValue: onCopyValue)
+                        Divider()
+                    }
+                    Text(localization.string(.wifiActionSwitchingHint))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(localization.string(.wifiActionOpenSettings), action: onOpenWiFiSettings)
+                        .buttonStyle(.plain)
+                    Button(localization.string(.networkActionShareInternet), action: onOpenSharingSettings)
+                        .buttonStyle(.plain)
+                        .help(localization.string(.networkActionShareInternetHelp))
                 }
-                .frame(maxHeight: 330)
-            }
-
-            Divider()
-            Text(localization.string(.wifiActionSwitchingHint))
                 .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(localization.string(.wifiActionOpenSettings), action: onOpenWiFiSettings)
-                .buttonStyle(.plain)
-                .accessibilityLabel(localization.string(.wifiActionOpenSettings))
-            // Internet Sharing can share from the Wi-Fi connection too, so this
-            // is offered here and not only on the wired details page.
-            Button(localization.string(.networkActionShareInternet), action: onOpenSharingSettings)
-                .buttonStyle(.plain)
-                .help(localization.string(.networkActionShareInternetHelp))
+            }
         }
     }
 
@@ -93,11 +90,7 @@ struct WiFiNetworkListView: View {
             personalHotspotSection
             knownNetworksSection
             otherNetworksSection
-            stateMessage(
-                hasVisibleNetworks: !state.personalHotspotRows.isEmpty
-                    || !state.knownRows.isEmpty
-                    || !state.otherRows.isEmpty
-            )
+            stateMessage
         }
     }
 
@@ -121,21 +114,15 @@ struct WiFiNetworkListView: View {
             ForEach(state.personalHotspotRows, id: \.key) { row in
                 networkRow(row)
             }
-            if state.personalHotspotRows.contains(where: \.selected), state.showsConnectionDetails {
-                detailsToggle
-            }
         }
     }
 
     @ViewBuilder
     private var knownNetworksSection: some View {
-        if !state.knownRows.isEmpty || state.showsConnectionDetails {
+        if !state.knownRows.isEmpty {
             sectionTitle(localization.string(.wifiKnownNetworks))
             ForEach(state.knownRows, id: \.key) { row in
                 networkRow(row)
-            }
-            if state.showsConnectionDetails {
-                detailsToggle
             }
         }
     }
@@ -150,33 +137,6 @@ struct WiFiNetworkListView: View {
         }
     }
 
-    @ViewBuilder
-    private var detailsToggle: some View {
-        WiFiDetailsToggleRow(isExpanded: showsDetailsBinding)
-
-        if showsDetails {
-            WiFiDetailsView(
-                state: state,
-                showsMore: showsMoreBinding,
-                onCopyValue: onCopyValue
-            )
-        }
-    }
-
-    private var showsDetailsBinding: Binding<Bool> {
-        Binding(
-            get: { showsDetails },
-            set: { value in onSetShowsDetails(value) }
-        )
-    }
-
-    private var showsMoreBinding: Binding<Bool> {
-        Binding(
-            get: { showsMore },
-            set: { value in onSetShowsMore(value) }
-        )
-    }
-
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(.caption.weight(panelBoldText ? .semibold : .regular))
@@ -185,11 +145,6 @@ struct WiFiNetworkListView: View {
 
     @ViewBuilder
     private var stateMessage: some View {
-        EmptyView()
-    }
-
-    @ViewBuilder
-    private func stateMessage(hasVisibleNetworks _: Bool) -> some View {
         if let message = state.message {
             switch state.messageIntent {
             case .requestWiFiNameAccess:
@@ -278,26 +233,5 @@ struct WiFiNetworkListView: View {
             }
         }
         .accessibilityLabel(row.accessibilityLabel)
-    }
-}
-
-private struct WiFiDetailsView: View {
-    let state: WiFiPanelState
-    @Binding var showsMore: Bool
-    let onCopyValue: (String) -> Void
-
-    var body: some View {
-        VStack(spacing: 5) {
-            PanelDetailRowsView(
-                detailRows: state.visibleDetailRows(expanded: showsMore),
-                onCopyValue: onCopyValue
-            )
-            Button(showsMore ? state.showLessTitle : state.showMoreTitle) {
-                showsMore.toggle()
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.leading, 26)
-        .font(.caption)
     }
 }

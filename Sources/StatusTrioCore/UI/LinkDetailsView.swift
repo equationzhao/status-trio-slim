@@ -64,11 +64,9 @@ enum LinkDetailPresentation {
         )
     }
 
-    /// The radio rows first, then the shared rows once details are expanded —
-    /// the same split the panel had before the rows were shared.
+    /// Radio information followed by the shared link information.
     static func wirelessRows(
         _ details: WiFiConnectionDetails,
-        expanded: Bool,
         localization: Localization
     ) -> [LinkDetailRow] {
         var rows = [
@@ -93,8 +91,6 @@ enum LinkDetailPresentation {
                 value: securityName(details.security, localization: localization)
             )
         ]
-        guard expanded else { return rows }
-
         rows.append(LinkDetailRow(label: .wifiDetailNoise, value: details.noise.map { "\($0) dBm" }))
         rows.append(LinkDetailRow(label: .wifiDetailSNR, value: details.signalToNoiseRatio.map { "\($0) dB" }))
         rows.append(LinkDetailRow(label: .wifiDetailCountryCode, value: details.countryCode))
