@@ -34,27 +34,12 @@ struct ChargeToFullNowActionView: View {
                                 .frame(width: 14, height: 14)
                         }
 
-                        if let chargingLabel {
-                            Text(chargingLabel)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
+                        Text(actionLabel)
+                            .font(.caption.weight(panelMediumText ? .medium : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
 
-                            Spacer(minLength: 8)
-
-                            Text(actionLabel)
-                                .font(.caption.weight(panelMediumText ? .medium : .regular))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        } else {
-                            Text(actionLabel)
-                                .font(.caption.weight(panelMediumText ? .medium : .regular))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-
-                            Spacer(minLength: 0)
-                        }
+                        Spacer(minLength: 0)
                     }
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 10)
@@ -122,19 +107,10 @@ struct ChargeToFullNowActionView: View {
         }
     }
 
-    private var chargingLabel: String? {
-        // Charging-to-full is now a disabled status row; the label comes from
-        // actionLabel, so no separate prefix is needed.
-        nil
-    }
-
     private var actionLabel: String {
         switch presentation {
         case .applying:
             localization.string(.batteryActionChargeToFullNowApplying)
-        case .chargingToFull:
-            // Cancel removed: show a non-interactive charging status instead.
-            localization.string(.batteryActionChargeToFullNowCharging)
         case .cancelling:
             localization.string(.batteryActionCancelChargeToFullNowApplying)
         case .cancelFailed, .cancelPending:
@@ -149,7 +125,7 @@ struct ChargeToFullNowActionView: View {
                 .batteryActionCancelChargeToFullNowConfirmFallback,
                 target
             )
-        case .hidden, .available, .failed, .unavailable:
+        case .hidden, .available, .failed, .chargingToFull, .unavailable:
             localization.string(.batteryActionChargeToFullNow)
         }
     }
@@ -157,9 +133,7 @@ struct ChargeToFullNowActionView: View {
     /// Mirrors the button's disabled state so the hover sheen only appears on
     /// a button the user can actually press.
     private var isActionEnabled: Bool {
-        !(presentation.isApplying
-            || presentation.isCancelling
-            || presentation == .chargingToFull)
+        !presentation.isApplying && !presentation.isCancelling
     }
 
     private var showsBolt: Bool {

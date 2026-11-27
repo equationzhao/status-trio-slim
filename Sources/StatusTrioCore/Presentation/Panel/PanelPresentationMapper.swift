@@ -375,9 +375,15 @@ enum PanelPresentationMapper {
            battery.isCharging {
             return localization.string(.batteryStateTrickleCharging)
         }
+        if chargeToFullNow.isChargingToFull, battery.isConnectedToPower, battery.percentage < 100 {
+            let charging = localization.string(.batteryActionChargeToFullNowCharging)
+            guard battery.isCharging, let minutes = battery.timeToFullChargeMinutes, minutes > 0 else {
+                return charging
+            }
+            let estimate = batteryTimeToFullText(minutes: minutes, localization: localization)
+            return "\(charging) · \(estimate)"
+        }
         if battery.isCharging {
-            // A known estimate always wins, including while Charge to Full Now
-            // is running; the click only supplies a placeholder until then.
             let estimate = chargeTimeEstimate(
                 battery,
                 chargeToFullNow: chargeToFullNow
@@ -397,10 +403,11 @@ enum PanelPresentationMapper {
         // so never let it keep claiming a charging state on battery.
         if battery.isConnectedToPower {
             switch chargeToFullNow {
-            case .applying, .chargingToFull, .cancelling:
+            case .applying, .cancelling:
                 return localization.string(.batteryStateCalculatingTimeToFull)
             case .hidden,
                  .available,
+                 .chargingToFull,
                  .failed,
                  .unavailable,
                  .cancelConfirmationRequired,

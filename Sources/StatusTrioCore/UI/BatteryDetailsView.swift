@@ -27,6 +27,12 @@ struct BatteryDetailsView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     StatusPanelDetailTitle(title: state.title)
                         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    if chargeToFullNow.isChargingToFull {
+                        Text(localization.string(.batteryActionChargeToFullNowCharging))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let powerFlow = state.powerFlow {
                         BatteryPowerFlowView(state: powerFlow)
                             .allowsHitTesting(false)

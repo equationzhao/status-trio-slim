@@ -41,11 +41,10 @@ enum ChargeToFullNowPresentation: Equatable, Sendable {
 
     var showsButton: Bool {
         switch self {
-        case .hidden, .unavailable:
+        case .hidden, .chargingToFull, .unavailable:
             false
         case .available,
              .applying,
-             .chargingToFull,
              .failed,
              .cancelConfirmationRequired,
              .cancelPending,

@@ -64,7 +64,8 @@ struct BatteryStatusView: View {
                         BatterySummaryLabel(
                             controller: highPowerMode,
                             title: state.title,
-                            subtitle: state.subtitle
+                            subtitle: state.subtitle,
+                            showsChargeToFullStatus: chargeToFullNow.isChargingToFull
                         )
                     } else {
                         VStack(alignment: .leading, spacing: 2) {
@@ -113,6 +114,7 @@ private struct BatterySummaryLabel: View {
     @ObservedObject var controller: HighPowerModeController
     let title: String
     let subtitle: String
+    let showsChargeToFullStatus: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -120,7 +122,7 @@ private struct BatterySummaryLabel: View {
                 .font(.headline.weight(panelBoldText ? .semibold : .regular))
                 .monospacedDigit()
             Text(
-                controller.isHighPowerMode
+                controller.isHighPowerMode && !showsChargeToFullStatus
                     ? localization.string(.highPowerModeToggle)
                     : subtitle
             )

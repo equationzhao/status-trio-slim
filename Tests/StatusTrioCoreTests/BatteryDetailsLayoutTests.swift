@@ -129,15 +129,37 @@ final class BatteryDetailsLayoutTests: XCTestCase {
             connected: true,
             chargeToFullNow: .applying
         )
+        let charging = try await render(
+            language: .english,
+            available: true,
+            connected: true,
+            chargeToFullNow: .chargingToFull
+        )
 
         XCTAssertEqual(available.width, 330, accuracy: 0.5)
         XCTAssertEqual(applying.width, 330, accuracy: 0.5)
+        XCTAssertEqual(charging.width, 330, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(
             available.height,
             hidden.height + 20,
             "the details page must reserve a row for Charge to Full Now"
         )
         XCTAssertEqual(applying.height, available.height, accuracy: 0.5)
+        XCTAssertGreaterThan(charging.height, hidden.height)
+        XCTAssertLessThan(charging.height, available.height)
+    }
+
+    func testFullChargeStatusFitsInSummaryWithoutAnActionRow() async throws {
+        for language in [AppLanguage.english, .simplifiedChinese] {
+            let available = try await renderSummary(
+                language: language, isPresent: true, chargeToFullNow: .available
+            )
+            let charging = try await renderSummary(
+                language: language, isPresent: true, chargeToFullNow: .chargingToFull
+            )
+            XCTAssertEqual(charging.width, 330, accuracy: 0.5)
+            XCTAssertLessThan(charging.height, available.height)
+        }
     }
 
     func testBatteryActionGlyphsShareTheSummaryVisualCenter() async throws {
@@ -164,30 +186,47 @@ final class BatteryDetailsLayoutTests: XCTestCase {
     private func renderSummary(
         language: AppLanguage, isPresent: Bool,
         minutes: Int? = nil, lowPower: Bool = false,
-        observesHighPower: Bool = false
+        observesHighPower: Bool = false,
+        chargeToFullNow: ChargeToFullNowPresentation = .hidden
     ) async throws -> NSSize {
         let suite = "StatusTrioCoreTests.BatterySummary.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removeTestSuite(named: suite) }
         let localization = Localization(defaults: defaults, preferredLanguages: ["en"])
         localization.setPreference(.language(language))
-        let battery = BatteryStatus(rawPercentage: isPresent ? 80 : nil, isPresent: isPresent,
-                                    isCharging: false, timeToEmptyMinutes: minutes,
-                                    isLowPowerMode: lowPower, isConnectedToPower: false)
+        let battery = BatteryStatus(
+            rawPercentage: isPresent ? 80 : nil,
+            isPresent: isPresent,
+            isCharging: chargeToFullNow.isChargingToFull,
+            timeToFullChargeMinutes: chargeToFullNow.isChargingToFull ? 52 : nil,
+            timeToEmptyMinutes: minutes,
+            isLowPowerMode: lowPower,
+            isConnectedToPower: chargeToFullNow != .hidden
+        )
+        let state = PanelPresentationMapper.battery(
+            battery, localization: localization, chargeToFullNow: chargeToFullNow
+        )
+        if chargeToFullNow.isChargingToFull {
+            XCTAssertTrue(state.subtitle.hasPrefix(localization.string(.batteryActionChargeToFullNowCharging)))
+            XCTAssertTrue(state.subtitle.hasSuffix(localization.format(.batteryTimeToFullMinutes, 52)))
+        }
         let view = BatteryStatusView(
-            state: PanelPresentationMapper.battery(battery, localization: localization),
+            state: state,
             cautionColor: .yellow,
             onOpenBatteryDetails: {},
             lowPowerMode: LowPowerModeController(initialIsLowPowerMode: lowPower),
             showsLowPowerToggle: lowPower,
-            highPowerMode: observesHighPower ? HighPowerModeController() : nil
+            highPowerMode: observesHighPower ? HighPowerModeController() : nil,
+            chargeToFullNow: chargeToFullNow
         )
             .padding(14)
             .frame(width: 330)
             .background(Color(white: 0.96))
             .environmentObject(localization)
             .environment(\.colorScheme, .light)
-        return try await capture(view, named: "battery-\(language.rawValue)-row-\(isPresent ? "present" : "absent")-\(minutes ?? 0)-\(observesHighPower)")
+        let snapshot = "battery-\(language.rawValue)-row-\(isPresent ? "present" : "absent")-\(minutes ?? 0)-\(observesHighPower)"
+        let suffix = chargeToFullNow == .hidden ? "" : "-\(chargeToFullNow)"
+        return try await capture(view, named: snapshot + suffix)
     }
 
     private func renderSummaryActionProbe() async throws -> SummaryActionAlignmentProbe {
