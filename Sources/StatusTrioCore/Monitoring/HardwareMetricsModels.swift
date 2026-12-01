@@ -190,6 +190,7 @@ struct HardwareMetricsSnapshot: Equatable, Sendable {
     /// Structured per-page detail, populated only while that detail page is open.
     var cpuDetail: CPUDetailReading?
     var gpuDetail: GPUDetailReading?
+    var processorPower: ProcessorPowerReading?
     var memoryDetail: MemoryDetailReading?
     var memoryPressure: MemoryPressureReading?
     var networkDetail: NetworkDetailReading?
@@ -323,6 +324,12 @@ struct HardwareMetricsSnapshot: Equatable, Sendable {
         }
         if let memoryPressure, !memoryPressure.isFresh(at: now) {
             copy.memoryPressure = nil
+        }
+        if let processorPower {
+            let age = now.timeIntervalSince(processorPower.sampledAt)
+            if age < HardwareMetricSample.freshRange.lowerBound || age > ProcessorPowerReading.maximumAge {
+                copy.processorPower = nil
+            }
         }
         if let frequency = cpuFrequency {
             let age = now.timeIntervalSince(frequency.sampledAt)

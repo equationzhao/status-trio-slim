@@ -1356,6 +1356,7 @@
 "app.forceQuit.failed" = "%@ konnte nicht beendet werden (gehört möglicherweise einem anderen Benutzer oder einem Systemprozess).";
 "hardware.detail.totalUsage" = "Gesamtauslastung";
 "hardware.detail.temperature" = "Temperatur";
+"hardware.detail.power" = "Leistung";
 "hardware.detail.logicalCores" = "Logische Kerne";
 "hardware.detail.efficiencyCores" = "Effizienzkerne";
 "hardware.detail.performanceCores" = "Performance-Kerne";

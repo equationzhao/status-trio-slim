@@ -34,6 +34,15 @@ struct BatteryStatusView: View {
         VStack(alignment: .leading, spacing: 11) {
             summaryRow
 
+            if chargeToFullNow == .failed {
+                ChargeToFullNowActionView(
+                    presentation: chargeToFullNow,
+                    onAction: onChargeToFullNow,
+                    style: .feedbackOnly
+                )
+            } else if chargeToFullNow.showsActionArea && !chargeToFullNow.showsQuickAction {
+                ChargeToFullNowActionView(presentation: chargeToFullNow, onAction: onChargeToFullNow)
+            }
             if let infoBar = state.powerInfoBar, !infoBar.isEmpty {
                 PowerInfoBarView(state: infoBar)
                     .padding(8)
@@ -41,12 +50,6 @@ struct BatteryStatusView: View {
                     .modifier(StatusPanelSurface(cornerRadius: 18))
             }
 
-            if chargeToFullNow.showsActionArea {
-                ChargeToFullNowActionView(
-                    presentation: chargeToFullNow,
-                    onAction: onChargeToFullNow
-                )
-            }
         }
     }
 
@@ -97,6 +100,14 @@ struct BatteryStatusView: View {
             .disabled(!hasDetails)
             .accessibilityLabel(state.accessibilityLabel)
             .accessibilityValue(state.accessibilityValue)
+
+            if chargeToFullNow.showsQuickAction {
+                ChargeToFullNowActionView(
+                    presentation: chargeToFullNow,
+                    onAction: onChargeToFullNow,
+                    style: .quickButton
+                )
+            }
 
             if showsLowPowerToggle, let lowPowerMode {
                 LowPowerQuickButton(controller: lowPowerMode, highController: highPowerMode)

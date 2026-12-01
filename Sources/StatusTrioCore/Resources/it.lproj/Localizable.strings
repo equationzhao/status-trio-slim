@@ -1356,6 +1356,7 @@
 "app.forceQuit.failed" = "Impossibile chiudere %@ (potrebbe appartenere a un altro utente o a un processo di sistema).";
 "hardware.detail.totalUsage" = "Utilizzo totale";
 "hardware.detail.temperature" = "Temperatura";
+"hardware.detail.power" = "Potenza";
 "hardware.detail.logicalCores" = "Core logici";
 "hardware.detail.efficiencyCores" = "Core a efficienza";
 "hardware.detail.performanceCores" = "Core a prestazioni";

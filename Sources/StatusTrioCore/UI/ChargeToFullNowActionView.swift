@@ -7,20 +7,38 @@ extension ChargeToFullNowPresentation {
     var showsActionArea: Bool {
         showsButton || self == .unavailable
     }
+
+    var showsQuickAction: Bool {
+        self == .available || self == .applying || self == .failed
+    }
 }
 
-/// The Charge to Full Now row shared by the battery summary and the battery
-/// details page. Keeping one view guarantees both surfaces use the same label,
-/// progress, cancel confirmation, and error notices.
+/// Both battery surfaces share the action labels, progress and feedback.
 struct ChargeToFullNowActionView: View {
+    enum Style {
+        case row
+        case quickButton
+        case feedbackOnly
+    }
+
     @Environment(\.statusPanelMediumTextEnabled) private var panelMediumText
     @EnvironmentObject private var localization: Localization
     @Environment(\.panelCardSurfaceStyle) private var cardStyle
     @Environment(\.colorScheme) private var scheme
     let presentation: ChargeToFullNowPresentation
     let onAction: () -> Void
+    var style: Style = .row
 
+    @ViewBuilder
     var body: some View {
+        switch style {
+        case .row: row
+        case .quickButton: quickButton
+        case .feedbackOnly: feedback
+        }
+    }
+
+    private var row: some View {
         VStack(alignment: .leading, spacing: 5) {
             if presentation.showsButton {
                 Button(action: onAction) {
@@ -58,52 +76,77 @@ struct ChargeToFullNowActionView: View {
                 .accessibilityLabel(actionLabel)
             }
 
-            switch presentation {
-            case .failed:
-                notice(.batteryActionChargeToFullNowFailed)
-            case .unavailable:
-                notice(
-                    localization.string(.batteryActionChargeToFullNowUnavailable),
-                    color: .secondary,
-                    showsIcon: false
-                )
-            case .cancelConfirmationRequired:
-                notice(
-                    localization.string(
-                        .batteryActionCancelChargeToFullNowConfirmation
-                    ),
-                    color: .secondary
-                )
-            case .cancelPending:
-                notice(
-                    localization.string(.batteryActionCancelChargeToFullNowPending),
-                    color: .secondary,
-                    showsIcon: false
-                )
-            case .cancelFailed(let reason):
-                notice(
-                    localization.string(
-                        reason == .limitChanged
-                            ? .batteryActionCancelChargeToFullNowLimitChangedFailed
-                            : .batteryActionCancelChargeToFullNowFailed
-                    )
-                )
-            case .cancelLimitChangedConfirmation(let current, let target):
-                notice(
-                    localization.format(
-                        .batteryActionCancelChargeToFullNowLimitChangedConfirmation,
-                        current,
-                        target
-                    ),
-                    color: .secondary
-                )
-            case .hidden,
-                 .available,
-                 .applying,
-                 .chargingToFull,
-                 .cancelling:
-                EmptyView()
+            feedback
+        }
+    }
+
+    private var quickButton: some View {
+        Button(action: onAction) {
+            Group {
+                if presentation.isApplying {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 19, weight: .medium))
+                }
             }
+            .foregroundStyle(.primary)
+            .frame(width: 56, height: 56)
+            .modifier(StatusPanelContentMotion())
+            .modifier(StatusPanelSurface(
+                cornerRadius: 28,
+                isCapsule: true,
+                isInteractive: isActionEnabled
+            ))
+            .contentShape(Circle())
+        }
+        .buttonStyle(StatusPanelPressStyle(cornerRadius: 28, usesNativeGlassFeedback: true))
+        .disabled(!isActionEnabled)
+        .help(actionLabel)
+        .accessibilityLabel(actionLabel)
+    }
+
+    @ViewBuilder
+    private var feedback: some View {
+        switch presentation {
+        case .failed:
+            notice(.batteryActionChargeToFullNowFailed)
+        case .unavailable:
+            notice(
+                localization.string(.batteryActionChargeToFullNowUnavailable),
+                color: .secondary,
+                showsIcon: false
+            )
+        case .cancelConfirmationRequired:
+            notice(
+                localization.string(.batteryActionCancelChargeToFullNowConfirmation),
+                color: .secondary
+            )
+        case .cancelPending:
+            notice(
+                localization.string(.batteryActionCancelChargeToFullNowPending),
+                color: .secondary,
+                showsIcon: false
+            )
+        case .cancelFailed(let reason):
+            notice(
+                localization.string(
+                    reason == .limitChanged
+                        ? .batteryActionCancelChargeToFullNowLimitChangedFailed
+                        : .batteryActionCancelChargeToFullNowFailed
+                )
+            )
+        case .cancelLimitChangedConfirmation(let current, let target):
+            notice(
+                localization.format(
+                    .batteryActionCancelChargeToFullNowLimitChangedConfirmation,
+                    current,
+                    target
+                ),
+                color: .secondary
+            )
+        case .hidden, .available, .applying, .chargingToFull, .cancelling:
+            EmptyView()
         }
     }
 

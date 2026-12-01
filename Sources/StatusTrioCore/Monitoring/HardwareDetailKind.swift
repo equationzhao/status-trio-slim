@@ -11,4 +11,12 @@ enum HardwareDetailKind: String, CaseIterable, Hashable, Sendable, Identifiable 
     case fan
 
     var id: String { rawValue }
+
+    var processorUsageMetric: HardwareMetricID? {
+        switch self {
+        case .cpu: return .cpuUsage
+        case .gpu: return .gpuUsage
+        default: return nil
+        }
+    }
 }

@@ -102,6 +102,8 @@ struct HardwareDetailView: View {
                 HStack(alignment: .top, spacing: 9) {
                     topMetric(localization.string(.hardwareDetailTemperature),
                               HardwareDetailFormat.temperature(temperature))
+                    topMetric(localization.string(.hardwareDetailPower),
+                              HardwareDetailFormat.power(snapshot.processorPower?.cpuWatts))
                     topMetric(localization.string(.hardwareDetailLogicalCores),
                               HardwareDetailFormat.integer(detail?.coreCount ?? Self.logicalCoreCount))
                 }
@@ -223,6 +225,8 @@ struct HardwareDetailView: View {
                 HStack(alignment: .top, spacing: 9) {
                     topMetric(localization.string(.hardwareDetailTemperature),
                               HardwareDetailFormat.temperature(temperature))
+                    topMetric(localization.string(.hardwareDetailPower),
+                              HardwareDetailFormat.power(snapshot.processorPower?.gpuWatts))
                     topMetric(localization.string(.hardwareDetailDevice),
                               detail?.deviceName ?? snapshot[.gpuUsage].sensorLabel ?? HardwareDetailFormat.dash)
                 }

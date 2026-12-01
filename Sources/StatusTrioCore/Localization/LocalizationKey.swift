@@ -209,6 +209,7 @@ enum LocalizationKey: String, CaseIterable, Hashable, Sendable {
     case appForceQuitFailed = "app.forceQuit.failed"
     case hardwareDetailTotalUsage = "hardware.detail.totalUsage"
     case hardwareDetailTemperature = "hardware.detail.temperature"
+    case hardwareDetailPower = "hardware.detail.power"
     case hardwareDetailLogicalCores = "hardware.detail.logicalCores"
     case hardwareDetailEfficiencyCores = "hardware.detail.efficiencyCores"
     case hardwareDetailPerformanceCores = "hardware.detail.performanceCores"

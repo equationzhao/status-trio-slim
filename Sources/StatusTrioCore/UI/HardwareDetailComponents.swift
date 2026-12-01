@@ -32,6 +32,11 @@ enum HardwareDetailFormat {
         return "\(Int(value.rounded()))°C"
     }
 
+    static func power(_ watts: Double?) -> String {
+        guard let watts, watts.isFinite, watts >= 0 else { return dash }
+        return String(format: "%.2f W", locale: Locale.current, watts)
+    }
+
     static func frequency(_ gigahertz: Double?) -> String {
         guard let gigahertz, gigahertz.isFinite, gigahertz > 0 else { return dash }
         return String(format: "%.2f GHz", gigahertz)

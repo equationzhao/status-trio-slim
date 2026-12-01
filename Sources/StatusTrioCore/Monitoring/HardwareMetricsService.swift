@@ -185,6 +185,10 @@ final class HardwareMonitorObservable: ObservableObject {
         var changed = false
         if kind != .cpu, stored.cpuDetail != nil { stored.cpuDetail = nil; changed = true }
         if kind != .gpu, stored.gpuDetail != nil { stored.gpuDetail = nil; changed = true }
+        if kind?.processorUsageMetric == nil, stored.processorPower != nil {
+            stored.processorPower = nil
+            changed = true
+        }
         if kind != .memory, stored.memoryDetail != nil { stored.memoryDetail = nil; changed = true }
         if kind != .network, stored.networkDetail != nil { stored.networkDetail = nil; changed = true }
         if kind != .disk, stored.diskDetail != nil { stored.diskDetail = nil; changed = true }
@@ -302,6 +306,12 @@ final class HardwareMetricsService: ObservableObject {
     private var needReaderReset = true
     private var lastRead: [HardwareMetricID: Date] = [:]
     private var forcedIDs: Set<HardwareMetricID> = []
+    private enum ProcessorPowerWarmup {
+        case awaitingBaseline
+        case followUp(Date)
+    }
+    private static let processorPowerWarmupInterval: TimeInterval = 0.5
+    private var processorPowerWarmup: ProcessorPowerWarmup?
     /// Which detail page (if any) is open; drives the structured payloads and
     /// the per-page expensive work (CPU frequency, network session totals).
     private(set) var detailKind: HardwareDetailKind?
@@ -341,10 +351,14 @@ final class HardwareMetricsService: ObservableObject {
         if kind == .fan { sampler.invalidateFanMetadata() }
         let previous = detailKind
         detailKind = kind
+        processorPowerWarmup = kind?.processorUsageMetric == nil ? nil : .awaitingBaseline
         // A read already in flight captured the previous page. Invalidate its
         // token so it cannot merge that page's payload back after the clear.
         generation &+= 1
         if previous == .cpu, kind != .cpu { sampler.releaseFrequencyReader() }
+        if previous?.processorUsageMetric != nil, kind?.processorUsageMetric == nil {
+            sampler.releaseProcessorPowerReader()
+        }
         if previous == .network, kind != .network { sampler.resetNetworkSession() }
         observable.clearDetailPayloads(except: kind)
         if kind != nil, isRunning, !isAsleep {
@@ -374,6 +388,7 @@ final class HardwareMetricsService: ObservableObject {
         }
         if !isRunning {
             isRunning = true
+            processorPowerWarmup = detailKind?.processorUsageMetric == nil ? nil : .awaitingBaseline
             // Keep the CPU tick baseline across a close/reopen so the first
             // frame can still produce a usage delta instead of "collecting".
             lastRead.removeAll()
@@ -414,6 +429,7 @@ final class HardwareMetricsService: ObservableObject {
     func sleep() {
         guard !isAsleep else { return }
         isAsleep = true
+        processorPowerWarmup = nil
         generation &+= 1
         wakeTimer?.cancel()
         wakeTimer = nil
@@ -424,6 +440,7 @@ final class HardwareMetricsService: ObservableObject {
         observable.markStale(now: now())
         observable.clearDetailPayloads(except: nil)
         sampler.releaseFrequencyReader()
+        sampler.releaseProcessorPowerReader()
         sampler.resetNetworkSession()
         sampler.releaseTemperatureFallback()
         sampler.releaseGPUDevices()
@@ -431,6 +448,7 @@ final class HardwareMetricsService: ObservableObject {
 
     func wake() {
         isAsleep = false
+        processorPowerWarmup = detailKind?.processorUsageMetric == nil ? nil : .awaitingBaseline
         generation &+= 1
         needReaderReset = true
         lastRead.removeAll()
@@ -446,9 +464,11 @@ final class HardwareMetricsService: ObservableObject {
         wakeTimer = nil
         lastRead.removeAll()
         forcedIDs.removeAll()
+        processorPowerWarmup = nil
         observable.pruneInactive([.memoryPressure], now: now())
         observable.markStale(now: now())
         observable.clearDetailPayloads(except: nil)
+        if detailKind?.processorUsageMetric != nil { sampler.releaseProcessorPowerReader() }
         // History is deliberately NOT cleared here: a background sample collected
         // while the panel was closed must survive the hand-off to the panel/detail
         // page. It stays bounded to the last 60 s and is pruned on the next sample.
@@ -488,19 +508,26 @@ final class HardwareMetricsService: ObservableObject {
         // its metric is overdue only spins the main actor. Completion restarts
         // the loop at the freshly computed cadence.
         if inFlight {
-            if let pressure = observable.snapshot.memoryPressure, pressure.level != .unknown {
-                // Clear a previously coloured footer even if the sampler queue stalls.
-                let expiration = pressure.sampledAt.addingTimeInterval(HardwareMetricSample.freshnessInterval)
-                return min(max(expiration.timeIntervalSince(now()), 0.05), 30)
+            // Expire a live footer or power reading even if the sampler queue stalls.
+            let snapshot = observable.snapshot
+            let pressure = snapshot.memoryPressure.flatMap { reading -> Date? in
+                guard reading.level != .unknown else { return nil }
+                return reading.sampledAt.addingTimeInterval(HardwareMetricSample.freshnessInterval)
             }
-            return 30
+            let power = snapshot.processorPower?.sampledAt.addingTimeInterval(ProcessorPowerReading.maximumAge)
+            guard let expiration = [pressure, power].compactMap({ $0 }).min() else { return 30 }
+            return min(max(expiration.timeIntervalSince(now()), 0.05), 30)
         }
         let ids = requestedIDs
         guard !ids.isEmpty else { return 2 }
         let current = now()
-        let delays = ids.map { id -> TimeInterval in
+        var delays = ids.map { id -> TimeInterval in
             let last = lastRead[id] ?? current
             return last.addingTimeInterval(interval(for: id)).timeIntervalSince(current)
+        }
+        if case let .followUp(deadline) = processorPowerWarmup,
+           let metric = detailKind?.processorUsageMetric, ids.contains(metric) {
+            delays.append(deadline.timeIntervalSince(current))
         }
         let soonest = delays.min() ?? 2
         // Group nearby deadlines only while collecting background history.
@@ -519,6 +546,11 @@ final class HardwareMetricsService: ObservableObject {
             forcedIDs.insert(id)
         }
         guard !inFlight else { return }
+        if case let .followUp(deadline) = processorPowerWarmup, date >= deadline,
+           let metric = detailKind?.processorUsageMetric, ids.contains(metric) {
+            forcedIDs.insert(metric)
+            processorPowerWarmup = nil
+        }
         let due = Set(ids.filter { id in
             forcedIDs.contains(id) || date.timeIntervalSince(lastRead[id] ?? .distantPast) >= interval(for: id)
         })
@@ -602,6 +634,17 @@ final class HardwareMetricsService: ObservableObject {
             if let frequency = snapshot.cpuFrequency { merged.cpuFrequency = frequency }
             if let detail = snapshot.cpuDetail { merged.cpuDetail = detail }
             if let detail = snapshot.gpuDetail { merged.gpuDetail = detail }
+            if let metric = includeDetail?.processorUsageMetric, due.contains(metric) {
+                merged.processorPower = snapshot.processorPower
+                let watts = metric == .cpuUsage ? snapshot.processorPower?.cpuWatts : snapshot.processorPower?.gpuWatts
+                if watts != nil {
+                    self.processorPowerWarmup = nil
+                } else if case .awaitingBaseline = self.processorPowerWarmup {
+                    // Give the baseline a short measurement window. The regular
+                    // cadence resumes after this one extra processor read.
+                    self.processorPowerWarmup = .followUp(self.now().addingTimeInterval(Self.processorPowerWarmupInterval))
+                }
+            }
             if let detail = snapshot.memoryDetail { merged.memoryDetail = detail }
             if due.contains(.memoryPressure), self.isRequested(.memoryPressure) {
                 merged.memoryPressure = snapshot.memoryPressure
@@ -645,7 +688,10 @@ final class HardwareMetricsService: ObservableObject {
             guard owns else { continue }
             let cadence: TimeInterval
             switch demand {
-            case .panel: cadence = panelIntervalSeconds
+            case .panel:
+                // Processor power is sampled on the usage tick. The visible
+                // processor detail uses that metric's native cadence for both.
+                cadence = detailKind?.processorUsageMetric == id ? base : panelIntervalSeconds
             case .background: cadence = backgroundIntervalSeconds
             default: cadence = 0
             }

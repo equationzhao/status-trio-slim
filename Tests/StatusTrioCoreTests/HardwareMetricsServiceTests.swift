@@ -748,6 +748,106 @@ final class HardwareMetricsServiceTests: XCTestCase {
         service.stopAll()
     }
 
+    func testProcessorPowerIsClearedOnReadFailureAndExcludedFromOverview() async {
+        let clock = Clock()
+        let recorder = Recorder()
+        let service = HardwareMetricsService(automaticScheduling: false, now: { clock.date },
+                                             reader: recorder.waitingReader())
+        let power = ProcessorPowerReading(cpuWatts: 5.2, gpuWatts: 0, sampledAt: clock.date)
+        let measured = HardwareMetricsSnapshot(processorPower: power)
+
+        service.setDetailDemand(.cpu)
+        service.begin(.panel, metrics: [.cpuUsage])
+        await awaitReadingStarted(recorder)
+        recorder.continuations[0].resume(returning: measured)
+        await awaitSettled(service, recorder)
+        XCTAssertEqual(service.observable.snapshot.processorPower, power)
+
+        service.forceRefresh()
+        await awaitReadingStarted(recorder, count: 2)
+        recorder.continuations[1].resume(returning: .empty)
+        await awaitSettled(service, recorder)
+        XCTAssertNil(service.observable.snapshot.processorPower)
+
+        service.setDetailDemand(nil)
+        service.forceRefresh()
+        await awaitReadingStarted(recorder, count: 3)
+        recorder.continuations[2].resume(returning: measured)
+        await awaitSettled(service, recorder)
+        XCTAssertNil(service.observable.snapshot.processorPower)
+        service.stopAll()
+    }
+
+    func testProcessorPowerWarmupReadsOnlyTheOpenProcessorAndResumesNormalCadence() async {
+        let clock = Clock()
+        let recorder = Recorder()
+        let service = HardwareMetricsService(automaticScheduling: false, now: { clock.date },
+                                             reader: recorder.waitingReader())
+        service.panelIntervalSeconds = 5
+        service.setDetailDemand(.gpu)
+        service.begin(.panel, metrics: [.gpuUsage, .gpuTemperature])
+        await awaitReadingStarted(recorder)
+        recorder.continuations[0].resume(returning: .empty)
+        await awaitSettled(service, recorder)
+        XCTAssertEqual(service.currentWakeDelayForTesting, 0.5, accuracy: 0.001)
+
+        clock.advance(0.5)
+        service.refreshIfNeeded(forceFamilies: [])
+        await awaitReadingStarted(recorder, count: 2)
+        XCTAssertEqual(recorder.calls.last, [.gpuUsage])
+        // Even if no counter is available, the fast follow-up only runs once.
+        recorder.continuations[1].resume(returning: .empty)
+        await awaitSettled(service, recorder)
+        XCTAssertEqual(service.currentWakeDelayForTesting, 2, accuracy: 0.001)
+        service.stopAll()
+    }
+
+    func testOnlyTheVisibleProcessorDetailSpeedsUpUsageAndPowerSampling() async {
+        let clock = Clock()
+        let recorder = Recorder()
+        let service = HardwareMetricsService(automaticScheduling: false, now: { clock.date },
+                                             reader: recorder.waitingReader())
+        defer { service.stopAll() }
+        service.panelIntervalSeconds = 5
+        let metrics: Set<HardwareMetricID> = [.cpuUsage, .gpuUsage, .cpuTemperature, .gpuTemperature]
+        let timing: [(HardwareDetailKind?, cpu: TimeInterval, gpu: TimeInterval)] = [
+            (.cpu, 2, 5), (.gpu, 5, 2), (nil, 5, 5)
+        ]
+        service.begin(.panel, metrics: metrics)
+        await awaitReadingStarted(recorder)
+        recorder.continuations[0].resume(returning: .empty)
+        await awaitSettled(service, recorder)
+
+        for (detail, cpuInterval, gpuInterval) in timing {
+            service.setDetailDemand(detail)
+            XCTAssertEqual(service.intervalForTesting(.cpuUsage), cpuInterval)
+            XCTAssertEqual(service.intervalForTesting(.gpuUsage), gpuInterval)
+            XCTAssertEqual(service.intervalForTesting(.cpuTemperature), 5)
+            XCTAssertEqual(service.intervalForTesting(.gpuTemperature), 5)
+        }
+    }
+
+    func testClosingProcessorDetailCancelsPendingPowerWarmup() async {
+        let clock = Clock()
+        let recorder = Recorder()
+        let service = HardwareMetricsService(automaticScheduling: false, now: { clock.date },
+                                             reader: recorder.waitingReader())
+        service.panelIntervalSeconds = 5
+        service.setDetailDemand(.cpu)
+        service.begin(.panel, metrics: [.cpuUsage])
+        await awaitReadingStarted(recorder)
+        recorder.continuations[0].resume(returning: .empty)
+        await awaitSettled(service, recorder)
+        XCTAssertEqual(service.currentWakeDelayForTesting, 0.5, accuracy: 0.001)
+
+        service.setDetailDemand(nil)
+        clock.advance(0.5)
+        service.refreshIfNeeded(forceFamilies: [])
+        XCTAssertEqual(recorder.calls.count, 1)
+        XCTAssertEqual(service.currentWakeDelayForTesting, 4.5, accuracy: 0.001)
+        service.stopAll()
+    }
+
     func testSlowReadParksTheLoopInsteadOfPollingEvery50ms() async {
         let clock = Clock()
         let recorder = Recorder()

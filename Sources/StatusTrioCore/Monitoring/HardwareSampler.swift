@@ -20,6 +20,7 @@ final class HardwareSampler: @unchecked Sendable {
     private let diskReader = DiskThroughputReader()
     private let diskVolumeReader = DiskVolumeThroughputReader()
     private let cpuFrequencyReader = CPUFrequencyReader()
+    private let processorPowerReader = ProcessorPowerReader()
     private var hasAttemptedCPURead = false
 
     /// CPU/GPU temperature fallback. All state is touched only on `queue`.
@@ -41,6 +42,7 @@ final class HardwareSampler: @unchecked Sendable {
             queue.async {
                 self.cpuReader.reset()
                 self.cpuFrequencyReader.reset()
+                self.processorPowerReader.reset()
                 self.sensorReader.resetCapabilities()
                 self.networkReader.resetSession()
                 self.diskReader.reset()
@@ -59,6 +61,10 @@ final class HardwareSampler: @unchecked Sendable {
     /// needed (CPU detail closed/hidden). Idempotent and cheap.
     func releaseFrequencyReader() {
         queue.async { self.cpuFrequencyReader.reset() }
+    }
+
+    func releaseProcessorPowerReader() {
+        queue.async { self.processorPowerReader.reset() }
     }
 
     func releaseGPUDevices() {
@@ -185,6 +191,9 @@ final class HardwareSampler: @unchecked Sendable {
                                             diskProvider: { self.diskReader.read(at: $0, totals: diskTotals) })
                 if let gpuDetail {
                     snapshot.gpuDetail = gpuDetail
+                }
+                if wantsCPUDetail || wantsGPUDetail {
+                    snapshot.processorPower = self.processorPowerReader.read(at: date)
                 }
                 if let memorySnapshot {
                     snapshot.memoryDetail = memorySnapshot.detail

@@ -149,16 +149,27 @@ final class BatteryDetailsLayoutTests: XCTestCase {
         XCTAssertLessThan(charging.height, available.height)
     }
 
-    func testFullChargeStatusFitsInSummaryWithoutAnActionRow() async throws {
+    func testFullChargeActionAndStatusStayWithinTheBatterySummaryRow() async throws {
         for language in [AppLanguage.english, .simplifiedChinese] {
+            let hidden = try await renderSummary(
+                language: language, isPresent: true, lowPower: true, connectedToPower: true
+            )
             let available = try await renderSummary(
-                language: language, isPresent: true, chargeToFullNow: .available
+                language: language, isPresent: true, lowPower: true,
+                chargeToFullNow: .available, connectedToPower: true
+            )
+            let applying = try await renderSummary(
+                language: language, isPresent: true, lowPower: true,
+                chargeToFullNow: .applying, connectedToPower: true
             )
             let charging = try await renderSummary(
-                language: language, isPresent: true, chargeToFullNow: .chargingToFull
+                language: language, isPresent: true, lowPower: true,
+                chargeToFullNow: .chargingToFull, connectedToPower: true
             )
-            XCTAssertEqual(charging.width, 330, accuracy: 0.5)
-            XCTAssertLessThan(charging.height, available.height)
+            for size in [available, applying, charging] {
+                XCTAssertEqual(size.width, 330, accuracy: 0.5)
+                XCTAssertEqual(size.height, hidden.height, accuracy: 0.5, language.rawValue)
+            }
         }
     }
 
@@ -187,7 +198,8 @@ final class BatteryDetailsLayoutTests: XCTestCase {
         language: AppLanguage, isPresent: Bool,
         minutes: Int? = nil, lowPower: Bool = false,
         observesHighPower: Bool = false,
-        chargeToFullNow: ChargeToFullNowPresentation = .hidden
+        chargeToFullNow: ChargeToFullNowPresentation = .hidden,
+        connectedToPower: Bool = false
     ) async throws -> NSSize {
         let suite = "StatusTrioCoreTests.BatterySummary.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -201,7 +213,7 @@ final class BatteryDetailsLayoutTests: XCTestCase {
             timeToFullChargeMinutes: chargeToFullNow.isChargingToFull ? 52 : nil,
             timeToEmptyMinutes: minutes,
             isLowPowerMode: lowPower,
-            isConnectedToPower: chargeToFullNow != .hidden
+            isConnectedToPower: connectedToPower
         )
         let state = PanelPresentationMapper.battery(
             battery, localization: localization, chargeToFullNow: chargeToFullNow

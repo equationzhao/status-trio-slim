@@ -1356,6 +1356,7 @@
 "app.forceQuit.failed" = "Impossible de quitter %@ (il appartient peut-être à un autre utilisateur ou à un processus système).";
 "hardware.detail.totalUsage" = "Utilisation totale";
 "hardware.detail.temperature" = "Température";
+"hardware.detail.power" = "Puissance";
 "hardware.detail.logicalCores" = "Cœurs logiques";
 "hardware.detail.efficiencyCores" = "Cœurs d’efficacité";
 "hardware.detail.performanceCores" = "Cœurs de performance";
