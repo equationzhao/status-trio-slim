@@ -15,6 +15,13 @@ final class ConnectionLifetime: @unchecked Sendable {
         self.onEnd = onEnd
     }
 
+    func whileOpen<T>(_ body: () throws -> T) rethrows -> T? {
+        try lock.withLock {
+            guard !hasEnded else { return nil }
+            return try body()
+        }
+    }
+
     func end() {
         lock.lock()
         guard !hasEnded else {

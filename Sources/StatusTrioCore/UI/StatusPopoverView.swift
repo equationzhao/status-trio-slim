@@ -35,6 +35,7 @@ struct StatusPopoverView: View {
     /// Reject measurements from a retained tree after its hosting controller is replaced.
     var contentMeasurementID: UUID? = nil
     var host: Host = .primary
+    var fanControl: FanControlController?
 
     /// Fill colour of the panel's level sliders, from General settings (#359).
     /// `.automatic` follows the label colour (white on a dark panel, black on a
@@ -178,7 +179,10 @@ struct StatusPopoverView: View {
                                    downloadCapMbps: panel.settings.hardwareDownloadCapMbps,
                                    uploadCapMbps: panel.settings.hardwareUploadCapMbps,
                                    networkChartFixedScale: panel.settings.hardwareNetworkChartFixedScale,
-                                   historyWindowSeconds: panel.settings.hardwareHistoryWindowSeconds)
+                                   historyWindowSeconds: panel.settings.hardwareHistoryWindowSeconds,
+                                   fanControl: kind == .fan ? fanControl : nil,
+                                   fanControlSettings: panel.settings,
+                                   fanSliderTint: levelSliderFillColor)
                     .id(kind)
         }
     }

@@ -169,6 +169,7 @@ final class SettingsStore: ObservableObject {
     static let showsWiFiPowerControlDefaultsKey = "showsWiFiPowerControl"
     static let confirmsWiFiPowerOffDefaultsKey = "confirmsWiFiPowerOff"
     static let showsBluetoothPowerControlDefaultsKey = "showsBluetoothPowerControl"
+    static let enablesFanControlDefaultsKey = "enablesFanControl"
     static let controlsLowPowerModeDefaultsKey = "controlsLowPowerMode"
     static let autoEnablesLowPowerModeDefaultsKey = "autoEnablesLowPowerMode"
     static let showsNearbyBluetoothBatteryDevicesDefaultsKey = "showsNearbyBluetoothBatteryDevices"
@@ -1039,6 +1040,10 @@ final class SettingsStore: ObservableObject {
     /// Nil on first launch, allowing adoption of an existing helper registration.
     var savedLowPowerModeControlPreference: Bool? {
         defaults.object(forKey: Self.controlsLowPowerModeDefaultsKey) as? Bool
+    }
+
+    @Published var enablesFanControl: Bool {
+        didSet { defaults.set(enablesFanControl, forKey: Self.enablesFanControlDefaultsKey) }
     }
 
     @Published var controlsLowPowerMode: Bool {
@@ -3019,6 +3024,7 @@ final class SettingsStore: ObservableObject {
         self.showsBluetoothPowerControl = defaults.object(
             forKey: Self.showsBluetoothPowerControlDefaultsKey
         ) as? Bool ?? true
+        self.enablesFanControl = defaults.bool(forKey: Self.enablesFanControlDefaultsKey)
         self.controlsLowPowerMode = defaults.object(
             forKey: Self.controlsLowPowerModeDefaultsKey
         ) as? Bool ?? false

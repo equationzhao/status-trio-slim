@@ -9,7 +9,21 @@ import PowerHelperProtocol
 // daemon owns its own lifetime: the monitor ends the process once the app's
 // connections are gone instead of leaving a root daemon behind.
 let idleExit = IdleExitMonitor()
-let delegate = ListenerDelegate(service: PowerModeService(), idleExit: idleExit)
+let fanControl = FanControlService(retainDaemon: { idleExit.connectionOpened() },
+                                   releaseDaemon: { idleExit.connectionClosed() })
+let terminationSources = [SIGTERM, SIGINT, SIGHUP, SIGQUIT].map { signalNumber in
+    signal(signalNumber, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
+    source.setEventHandler {
+        if fanControl.shutdown() { exit(EXIT_SUCCESS) }
+        NSLog("StatusTrioPowerHelper could not restore automatic fan control yet")
+    }
+    source.resume()
+    return source
+}
+fanControl.recoverOnStartup()
+let fanSleepObserver = FanSystemSleepObserver(service: fanControl)
+let delegate = ListenerDelegate(fanControl: fanControl, idleExit: idleExit)
 let listener = NSXPCListener(machServiceName: PowerHelperConstants.machServiceName)
 listener.delegate = delegate
 // Authoritative client gate: Foundation evaluates this against the peer's audit

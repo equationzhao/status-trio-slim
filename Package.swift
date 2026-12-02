@@ -15,6 +15,7 @@ let package = Package(
         .target(
             name: "StatusTrioCore",
             dependencies: [
+                "AppleSMC",
                 "DDCPrivateAPI",
                 "PowerUIPrivateAPI",
                 "PowerHelperProtocol"
@@ -48,11 +49,15 @@ let package = Package(
         ),
         .executableTarget(
             name: "StatusTrioPowerHelper",
-            dependencies: ["PowerHelperProtocol"],
+            dependencies: ["PowerHelperProtocol", "AppleSMC"],
             path: "Sources/StatusTrioPowerHelper",
             linkerSettings: [
                 .linkedFramework("Security")
             ]
+        ),
+        .target(
+            name: "AppleSMC",
+            linkerSettings: [.linkedFramework("IOKit")]
         ),
         .target(
             name: "DDCPrivateAPI",
@@ -72,7 +77,7 @@ let package = Package(
         ),
         .testTarget(
             name: "StatusTrioCoreTests",
-            dependencies: ["StatusTrioCore", "PowerHelperProtocol"],
+            dependencies: ["StatusTrioCore", "PowerHelperProtocol", "AppleSMC"],
             path: "Tests/StatusTrioCoreTests"
         ),
         // The daemon owns its own lifetime, so its idle policy is exercised

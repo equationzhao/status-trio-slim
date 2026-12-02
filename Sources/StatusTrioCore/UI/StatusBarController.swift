@@ -87,6 +87,7 @@ final class StatusBarController: NSObject {
     /// windows on a desktop Space). See `presentPopover` for why a forced
     /// activation is withheld in that state.
     private let isApplicationRegular: @MainActor () -> Bool
+    let fanControl = FanControlController()
     private let backgroundUITesting: BackgroundUITestingConfiguration
     let chargingEffectClock: ChargingEffectClock
     private var iconPresentationCancellable: AnyCancellable?
@@ -1046,7 +1047,8 @@ final class StatusBarController: NSObject {
                 openDisplaySettings: { self.handleOpenDisplaySettings() },
                 openKeyboardSettings: { self.handleOpenKeyboardSettings() },
                 contentMeasurementID: measurementID,
-                host: host
+                host: host,
+                fanControl: fanControl
             )
         }
     }

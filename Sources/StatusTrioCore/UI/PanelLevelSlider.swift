@@ -1298,7 +1298,7 @@ final class PanelLevelSliderView: NSSlider {
     // MARK: Interaction – report editing boundaries.
 
     override func mouseDown(with event: NSEvent) {
-        guard !isGestureActive else { return }
+        guard isEnabled, !isGestureActive else { return }
         cancelValueAnimation()
         let point = convert(event.locationInWindow, from: nil)
         isGestureActive = true

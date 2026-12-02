@@ -52,8 +52,11 @@ public enum PowerHelperProtocolVersion {
     /// readDisableSleep / setDisableSleep (issue #295).
     public static let disableSleep = 3
 
+    /// Connection-scoped unified fan control.
+    public static let fanControl = 4
+
     /// What the daemon in this build implements.
-    public static let current = disableSleep
+    public static let current = fanControl
 }
 
 /// Cross-process timing contract for helper commands (#383).
@@ -133,4 +136,11 @@ public enum PowerHelperTiming {
     ///
     /// Added in protocol version 3.
     func setDisableSleep(_ enabled: Bool, withReply reply: @escaping (Bool, String?) -> Void)
+
+    /// Replaces the caller's shared target, or releases it with `FanControlContract.automatic`.
+    /// The helper owns the override until auto is requested or the connection ends.
+    func setFanControlTarget(_ rpm: Int, withReply reply: @escaping (Int, String?) -> Void)
+
+    /// Returns the verified target owned by this connection, or automatic.
+    func readFanControlTarget(withReply reply: @escaping (Int, String?) -> Void)
 }

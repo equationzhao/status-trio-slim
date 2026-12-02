@@ -1,47 +1,39 @@
 import Foundation
-import IOKit
 
 /// Shared, fixed-key AppleSMC protocol. Callers own the sampling cadence; a
 /// connection exists only for the duration of `withConnection`. No key-table
 /// enumeration or write command is exposed.
-enum SMCReadOnlyClient {
-    typealias Exchange = ([UInt8]) -> [UInt8]?
+package enum SMCReadOnlyClient {
+    package typealias Exchange = ([UInt8]) -> [UInt8]?
 
-    struct Value {
-        let type: UInt32
-        let size: UInt32
-        let payload: [UInt8]
+    package struct Value {
+        package let type: UInt32
+        package let size: UInt32
+        package let payload: [UInt8]
+
+        package init(type: UInt32, size: UInt32, payload: [UInt8]) {
+            self.type = type
+            self.size = size
+            self.payload = payload
+        }
     }
 
-    enum IntegerEncoding {
+    package enum IntegerEncoding {
         case bigEndian
         /// B0AC/B0AV on Apple Silicon use LE milli-amps/volts. This is a
         /// battery-specific ABI, not the interpretation of generic SMC integers.
         case batteryLittleEndianMilliUnits
     }
 
-    static func withConnection<T>(_ body: (Exchange) -> T) -> T? {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
-        guard service != 0 else { return nil }
-        defer { IOObjectRelease(service) }
-        var connection: io_connect_t = 0
-        guard IOServiceOpen(service, mach_task_self_, 0, &connection) == KERN_SUCCESS else { return nil }
-        defer { IOServiceClose(connection) }
+    package static func withConnection<T>(_ body: (Exchange) -> T) -> T? {
+        guard let connection = AppleSMCConnection() else { return nil }
         return body { request in
             guard request.count == 80, request[42] == 9 || request[42] == 5 else { return nil }
-            var response = [UInt8](repeating: 0, count: 80)
-            var size = response.count
-            let result = request.withUnsafeBytes { input in
-                response.withUnsafeMutableBytes { output in
-                    IOConnectCallStructMethod(connection, 2, input.baseAddress, input.count,
-                                              output.baseAddress, &size)
-                }
-            }
-            return result == KERN_SUCCESS && size == 80 ? response : nil
+            return connection.exchange(request)
         }
     }
 
-    static func key(_ name: String) -> UInt32? {
+    package static func key(_ name: String) -> UInt32? {
         let bytes = Array(name.utf8)
         guard bytes.count == 4, bytes.allSatisfy({ $0 < 128 }) else { return nil }
         return bytes.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
@@ -49,7 +41,7 @@ enum SMCReadOnlyClient {
 
     // Explicit 80-byte ABI: key 0, size/type 28/32, result 40, command 42,
     // payload 48. FourCharCode UInt32 fields travel little endian on Macs.
-    static func read(key: UInt32, exchange: Exchange, didAcknowledge: () -> Void = {}) -> Value? {
+    package static func read(key: UInt32, exchange: Exchange, didAcknowledge: () -> Void = {}) -> Value? {
         var request = [UInt8](repeating: 0, count: 80)
         for offset in 0..<4 { request[offset] = UInt8(truncatingIfNeeded: key >> (offset * 8)) }
         request[42] = 9
@@ -64,12 +56,12 @@ enum SMCReadOnlyClient {
         return Value(type: type, size: size, payload: Array(response[48..<(48 + Int(size))]))
     }
 
-    static func readValue(key: UInt32, exchange: Exchange) -> Double? {
+    package static func readValue(key: UInt32, exchange: Exchange) -> Double? {
         guard let value = read(key: key, exchange: exchange) else { return nil }
         return decode(value)
     }
 
-    static func decode(_ data: Value, integerEncoding: IntegerEncoding = .bigEndian) -> Double? {
+    package static func decode(_ data: Value, integerEncoding: IntegerEncoding = .bigEndian) -> Double? {
         let bytes = data.payload
         guard bytes.count == Int(data.size) else { return nil }
         let value: Double

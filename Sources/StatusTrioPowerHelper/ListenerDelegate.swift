@@ -8,11 +8,11 @@ import PowerHelperProtocol
 /// Foundation before this delegate runs. The delegate re-checks the caller as
 /// defense in depth and logs any rejection.
 final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
-    private let service: PowerModeService
+    private let fanControl: FanControlService
     private let idleExit: IdleExitMonitor?
 
-    init(service: PowerModeService, idleExit: IdleExitMonitor? = nil) {
-        self.service = service
+    init(fanControl: FanControlService, idleExit: IdleExitMonitor? = nil) {
+        self.fanControl = fanControl
         self.idleExit = idleExit
     }
 
@@ -25,16 +25,17 @@ final class ListenerDelegate: NSObject, NSXPCListenerDelegate {
             return false
         }
         connection.exportedInterface = NSXPCInterface(with: PowerHelperXPCProtocol.self)
-        connection.exportedObject = service
-        // Every accepted connection is a reason for this root process to exist.
-        // Counting them lets the daemon exit once the app is done with it,
-        // including when the app quits without invalidating its connection.
-        if let idleExit {
-            idleExit.connectionOpened()
-            let lifetime = ConnectionLifetime { idleExit.connectionClosed() }
-            connection.invalidationHandler = { lifetime.end() }
-            connection.interruptionHandler = { lifetime.end() }
+        let owner = UUID()
+        let fanControl = self.fanControl
+        let idleExit = self.idleExit
+        idleExit?.connectionOpened()
+        let lifetime = ConnectionLifetime {
+            fanControl.connectionEnded(owner: owner)
+            idleExit?.connectionClosed()
         }
+        connection.exportedObject = PowerModeService(fanControl: fanControl, fanOwner: owner, lifetime: lifetime)
+        connection.invalidationHandler = { lifetime.end() }
+        connection.interruptionHandler = { lifetime.end() }
         connection.resume()
         return true
     }

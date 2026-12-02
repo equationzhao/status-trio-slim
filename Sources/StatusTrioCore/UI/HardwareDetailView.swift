@@ -5,6 +5,9 @@ struct HardwareDetailView: View {
     let kind: HardwareDetailKind
     @ObservedObject var hardware: HardwareMonitorObservable
     let onBack: () -> Void
+    let fanControl: FanControlController?
+    let fanControlSettings: SettingsStore?
+    let fanSliderTint: Color
     /// Static history for an offscreen render; nil in the live app.
     var previewHistory: [HardwareDetailHistoryPoint]? = nil
     /// Ring/card colours from settings; the chart uses the matching metric colour.
@@ -34,10 +37,16 @@ struct HardwareDetailView: View {
          uploadCapMbps: Double = SettingsStore.defaultHardwareUploadCapMbps,
          networkChartFixedScale: Bool = false,
          historyWindowSeconds: TimeInterval = HardwareDetailHistoryStore.window,
-         previewHistory: [HardwareDetailHistoryPoint]? = nil) {
+         previewHistory: [HardwareDetailHistoryPoint]? = nil,
+         fanControl: FanControlController? = nil,
+         fanControlSettings: SettingsStore? = nil,
+         fanSliderTint: Color = .primary) {
         self.kind = kind
         _hardware = ObservedObject(wrappedValue: hardware)
         self.onBack = onBack
+        self.fanControl = fanControl
+        self.fanControlSettings = fanControlSettings
+        self.fanSliderTint = fanSliderTint
         self.metricColors = metricColors
         self.diskRingColor = diskRingColor
         self.topApps = topApps
@@ -367,6 +376,12 @@ struct HardwareDetailView: View {
                                 maxRPM: row.maxRPM,
                                 availability: row.availability)
                     })
+                }
+                if let fanControl, let fanControlSettings, let range = fan.controlRange {
+                    FanControlView(controller: fanControl, settings: fanControlSettings, range: range,
+                                   actualRPM: fan.rows.compactMap(\.rpm).max(), modeTint: accentColor,
+                                   sliderTint: fanSliderTint)
+                        .padding(.top, 4)
                 }
             }
             temperatureCard

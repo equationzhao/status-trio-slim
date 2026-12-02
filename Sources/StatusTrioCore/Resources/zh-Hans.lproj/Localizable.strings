@@ -1366,6 +1366,16 @@
 "hardware.detail.fanMaximum" = "最高转速";
 "hardware.detail.fanIndex" = "风扇 %d";
 "hardware.detail.temperatures" = "温度";
+"fanControl.mode" = "风扇控制模式";
+"fanControl.automatic" = "自动";
+"fanControl.manual" = "手动";
+"fanControl.slider" = "手动转速";
+"fanControl.target" = "目标 %@";
+"fanControl.applying" = "正在应用…";
+"fanControl.needsApproval" = "在系统设置中允许辅助程序后，再点「手动」。";
+"fanControl.systemControl" = "风扇由系统或其他应用控制。";
+"fanControl.writeFailed" = "无法设置风扇目标转速。";
+"fanControl.restoreFailed" = "无法确认已恢复自动控制。";
 "hardware.detail.fanUnavailable" = "无法读取风扇转速";
 "hardware.detail.average" = "平均";
 "hardware.detail.user" = "用户";

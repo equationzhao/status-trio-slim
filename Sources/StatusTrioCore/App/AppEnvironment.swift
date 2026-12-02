@@ -164,6 +164,7 @@ final class AppEnvironment {
     }
 
     func stop() {
+        statusBarController.fanControl.endSession()
         settings.flushPendingPersists()
         memoryPressureMonitor.stop()
         memoryPressureMonitor.onPressure = nil

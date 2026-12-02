@@ -14,16 +14,13 @@ final class LowPowerModeControlSynchronizer {
     func start(settings: SettingsStore, helper: PrivilegedHelperManager) {
         guard cancellables.isEmpty, activationObserver == nil else { return }
 
-        // The helper is shared by two independent consumer intents: the battery
-        // power controls and the lid-sleep toggle. It stays enabled while EITHER
-        // is on and is only disabled when the user turns both off — never because
-        // a panel section is hidden. This replaces the old one-way mirror where
-        // the helper switch and the low-power-mode control were the same state.
-        Publishers.CombineLatest(
+        // Each consumer has an independent opt-in to the shared helper.
+        Publishers.CombineLatest3(
             settings.$controlsLowPowerMode,
-            settings.$showsLidSleepButton
+            settings.$showsLidSleepButton,
+            settings.$enablesFanControl
         )
-        .map { $0 || $1 }
+        .map { $0 || $1 || $2 }
         .removeDuplicates()
         .sink { [weak helper] desired in
             guard let helper, helper.isEnabled != desired else { return }

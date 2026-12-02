@@ -19,6 +19,11 @@
 	<!-- The job exits itself as soon as the app is done with it, so allow
 	     launchd to start it again immediately; the 10-second default would make
 	     the next toggle wait out the throttle. -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>Crashed</key>
+		<true/>
+	</dict>
 	<key>ThrottleInterval</key>
 	<integer>1</integer>
 </dict>

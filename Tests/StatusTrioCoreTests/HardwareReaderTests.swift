@@ -1,3 +1,4 @@
+import AppleSMC
 // Modified for Status Trio Slim.
 import XCTest
 @testable import StatusTrioCore

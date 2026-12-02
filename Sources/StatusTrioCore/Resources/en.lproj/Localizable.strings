@@ -1365,6 +1365,16 @@
 "hardware.detail.fanMaximum" = "Max speed";
 "hardware.detail.fanIndex" = "Fan %d";
 "hardware.detail.temperatures" = "Temperatures";
+"fanControl.mode" = "Fan control mode";
+"fanControl.automatic" = "Automatic";
+"fanControl.manual" = "Manual";
+"fanControl.slider" = "Manual speed";
+"fanControl.target" = "Target %@";
+"fanControl.applying" = "Applying…";
+"fanControl.needsApproval" = "Allow the helper in System Settings, then select Manual again.";
+"fanControl.systemControl" = "The system or another app is controlling the fans.";
+"fanControl.writeFailed" = "Could not apply the fan target.";
+"fanControl.restoreFailed" = "Automatic control could not be verified.";
 "hardware.detail.fanUnavailable" = "Fan speed unavailable";
 "hardware.detail.average" = "Average";
 "hardware.detail.user" = "User";

@@ -392,9 +392,36 @@ private final class PmsetCompletion: @unchecked Sendable {
 /// The object the daemon exports over XPC.
 final class PowerModeService: NSObject, PowerHelperXPCProtocol {
     private let runner: any PmsetRunning
+    private let fanControl: FanControlService?
+    private let fanOwner: UUID
+    private let lifetime: ConnectionLifetime?
 
-    init(runner: any PmsetRunning = SystemPmsetRunner()) {
+    init(runner: any PmsetRunning = SystemPmsetRunner(), fanControl: FanControlService? = nil,
+         fanOwner: UUID = UUID(), lifetime: ConnectionLifetime? = nil) {
         self.runner = runner
+        self.fanControl = fanControl
+        self.fanOwner = fanOwner
+        self.lifetime = lifetime
+    }
+
+    func setFanControlTarget(_ rpm: Int, withReply reply: @escaping (Int, String?) -> Void) {
+        operateFans(reply) { try $0.setTarget(rpm, owner: fanOwner) }
+    }
+
+    func readFanControlTarget(withReply reply: @escaping (Int, String?) -> Void) {
+        operateFans(reply) { try $0.target(owner: fanOwner) }
+    }
+
+    private func operateFans(_ reply: (Int, String?) -> Void, _ operation: (FanControlService) throws -> Int) {
+        do {
+            guard let fanControl, let result = try lifetime?.whileOpen({ try operation(fanControl) }) else {
+                throw FanControlFailure.unavailable
+            }
+            reply(result, nil)
+        } catch {
+            let failure = (error as? FanControlFailure) ?? .unavailable
+            reply(FanControlContract.automatic, failure.rawValue)
+        }
     }
 
     func readLowPowerMode(withReply reply: @escaping (Bool, String?) -> Void) {

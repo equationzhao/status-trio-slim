@@ -1,4 +1,5 @@
 import Foundation
+import PowerHelperProtocol
 
 /// Pure fan-page presentation derived from one snapshot.
 ///
@@ -23,6 +24,7 @@ struct FanDetailPresentation: Equatable {
     let averageRPM: Double?
     let isAverageStale: Bool
     let rows: [Row]
+    let controlRange: ClosedRange<Int>?
 
     init(snapshot: HardwareMetricsSnapshot) {
         fanCount = snapshot.fanCount
@@ -32,6 +34,12 @@ struct FanDetailPresentation: Equatable {
         isFanless = average.availability == .unsupported && average.metadata.isFanless
 
         let count = max(snapshot.fanCount ?? 0, 0)
+        let limits = (0..<count).compactMap { index -> (minimum: Double, maximum: Double)? in
+            let metadata = snapshot.samples[.fanRPM(index: index)]?.metadata
+            guard let minimum = metadata?.minimum, let maximum = metadata?.maximum else { return nil }
+            return (minimum, maximum)
+        }
+        controlRange = limits.count == count ? FanControlContract.commonRange(limits) : nil
         rows = (0..<count).map { index in
             let sample = snapshot.samples[HardwareMetricID.fanRPM(index: index)]
             return Row(index: index,

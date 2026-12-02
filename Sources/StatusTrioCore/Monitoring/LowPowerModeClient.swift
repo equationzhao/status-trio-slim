@@ -98,22 +98,25 @@ final class XPCPrivilegedHelperClient: LowPowerModeClienting, @unchecked Sendabl
     }
 }
 
-/// Resumes the XPC continuation exactly once, then invalidates the connection.
+/// Resolves an XPC request once. A session can keep the connection after a successful reply.
 final class OneShotReply<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var finished = false
     private let continuation: CheckedContinuation<Value, any Error>
     private let connection: NSXPCConnection
+    private let keepsConnectionOnSuccess: Bool
 
     init(
         continuation: CheckedContinuation<Value, any Error>,
         connection: NSXPCConnection,
         timeout: TimeInterval,
         queue: DispatchQueue,
-        timeoutError: any Error = LowPowerModeClientError.helperUnavailable
+        timeoutError: any Error = LowPowerModeClientError.helperUnavailable,
+        keepsConnectionOnSuccess: Bool = false
     ) {
         self.continuation = continuation
         self.connection = connection
+        self.keepsConnectionOnSuccess = keepsConnectionOnSuccess
         queue.asyncAfter(deadline: .now() + timeout) { [self] in
             resolve(.failure(timeoutError))
         }
@@ -127,7 +130,11 @@ final class OneShotReply<Value: Sendable>: @unchecked Sendable {
         }
         finished = true
         lock.unlock()
-        connection.invalidate()
+        if !keepsConnectionOnSuccess {
+            connection.invalidate()
+        } else if case .failure = result {
+            connection.invalidate()
+        }
         continuation.resume(with: result)
     }
 }

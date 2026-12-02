@@ -1,3 +1,4 @@
+import AppleSMC
 import Foundation
 import IOKit
 import CoreGraphics
