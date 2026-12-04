@@ -17,6 +17,7 @@ let package = Package(
             dependencies: [
                 "AppleSMC",
                 "DDCPrivateAPI",
+                "GlassRuntimeBridge",
                 "PowerUIPrivateAPI",
                 "PowerHelperProtocol"
             ],
@@ -69,6 +70,14 @@ let package = Package(
             name: "PowerUIPrivateAPI",
             path: "Sources/PowerUIPrivateAPI",
             publicHeadersPath: "include"
+        ),
+        .target(
+            name: "GlassRuntimeBridge",
+            path: "Sources/GlassRuntimeBridge",
+            publicHeadersPath: "include",
+            linkerSettings: [
+                .linkedFramework("QuartzCore")
+            ]
         ),
         .executableTarget(
             name: "StatusTrio",

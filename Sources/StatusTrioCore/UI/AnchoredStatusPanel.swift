@@ -146,6 +146,10 @@ final class AnchoredStatusPanel: NSPanel {
         reposition: { [weak self] in self?.repositionPlacementOnly() },
         remeasure: { [weak self] in self?.remeasureContent() }
     )
+    private lazy var glassOpticalController = StatusPanelGlassOpticalController(window: self)
+#if DEBUG
+    var glassOpticalControllerForTesting: StatusPanelGlassOpticalController { glassOpticalController }
+#endif
     /// Set while content is installed; asks the hosting controller to report its
     /// size again after the height budget changed.
     private var invalidateContentMeasurement: (() -> Void)?
@@ -216,6 +220,7 @@ final class AnchoredStatusPanel: NSPanel {
             // content that is installed now may drive the window (issue #259).
             guard self.isCurrentContentHost(hostingController) else { return }
             self.requestContentSize(NSSize(width: size.width, height: self.layoutMetrics.contentHeight ?? size.height))
+            self.glassOpticalController.scheduleUpdate(reason: .layout)
         }
         invalidateContentMeasurement = { [weak hostingController] in
             guard let hostingController else { return }
@@ -231,22 +236,37 @@ final class AnchoredStatusPanel: NSPanel {
             hostingController: hostingController,
             backgroundStyle: backgroundStyle
         )
+        controller.onEffectiveAppearanceChange = { [weak self] in
+            self?.glassOpticalController.scheduleUpdate(reason: .appearanceChanged)
+        }
         contentViewController = controller
+        glassOpticalController.attach(
+            hostingView: hostingController.view,
+            isGlassStyleActive: controller.effectiveBackgroundStyle == .liquidGlass
+        )
     }
 
     /// Swaps the panel background in place when the setting changes. No-op when
     /// no content is installed yet; the next `installContent` uses the current
     /// style.
     func applyBackgroundStyle(_ style: PanelBackgroundStyle) {
-        (contentViewController as? StatusPanelContentViewController)?
-            .applyBackgroundStyle(style)
+        guard let controller = contentViewController as? StatusPanelContentViewController else { return }
+        controller.applyBackgroundStyle(style)
+        glassOpticalController.setGlassStyleActive(
+            controller.effectiveBackgroundStyle == .liquidGlass,
+            reason: .backgroundStyleChanged
+        )
     }
 
     /// Rebuilds the background for a Reduce Transparency change without touching
     /// the window or its SwiftUI content.
     func refreshBackgroundForAccessibilityChange() {
-        (contentViewController as? StatusPanelContentViewController)?
-            .refreshBackgroundForAccessibilityChange()
+        guard let controller = contentViewController as? StatusPanelContentViewController else { return }
+        controller.refreshBackgroundForAccessibilityChange()
+        glassOpticalController.setGlassStyleActive(
+            controller.effectiveBackgroundStyle == .liquidGlass,
+            reason: .accessibilityChanged
+        )
     }
 
     // MARK: - Presentation
@@ -289,6 +309,7 @@ final class AnchoredStatusPanel: NSPanel {
         } else {
             orderFrontRegardless()
         }
+        glassOpticalController.scheduleUpdate(reason: .show)
         pendingReveal = true
         pendingRevealStyle = revealStyle
         hasNotifiedReveal = false
@@ -320,6 +341,7 @@ final class AnchoredStatusPanel: NSPanel {
         } else {
             orderFrontRegardless()
         }
+        glassOpticalController.scheduleUpdate(reason: .show)
     }
 
     /// Fades the attached detail in with the same curve as the summary, so a
@@ -338,6 +360,7 @@ final class AnchoredStatusPanel: NSPanel {
         layoutMetrics.setPresented(false)
         visibilityGeneration &+= 1
         isDismissing = false
+        glassOpticalController.handlePanelHidden()
         orderOut(nil)
     }
 
@@ -353,6 +376,7 @@ final class AnchoredStatusPanel: NSPanel {
         let style = pendingRevealStyle
         pendingRevealStyle = .fade
         applyInitialContentSize()
+        glassOpticalController.scheduleUpdate(reason: .reveal)
         notifyRevealBegin()
         animateReveal(duration: style.duration)
     }
@@ -428,6 +452,7 @@ final class AnchoredStatusPanel: NSPanel {
         lockedResizeFrame = nil
         lockedResizeEdge = nil
         layoutCoordinator.invalidate()
+        glassOpticalController.handlePanelHidden()
         removeShowObservers()
         super.close()
         NotificationCenter.default.post(name: Self.didCloseNotification, object: self)
@@ -463,6 +488,7 @@ final class AnchoredStatusPanel: NSPanel {
     func holdWindowForRouteTransition() {
         guard isVisible, !pendingReveal, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         minimumTransitionHeight = frame.height
+        glassOpticalController.scheduleUpdate(reason: .routeTransition)
         routeResizeTask?.cancel()
         routeResizeTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: StatusPanelContentMotion.settlingTime)
@@ -470,6 +496,7 @@ final class AnchoredStatusPanel: NSPanel {
             self.minimumTransitionHeight = 0
             self.routeResizeTask = nil
             self.applyInitialContentSize()
+            self.glassOpticalController.scheduleUpdate(reason: .routeTransition)
         }
     }
 
@@ -774,6 +801,14 @@ final class AnchoredStatusPanel: NSPanel {
                 self?.handleWindowResize()
             }
             .store(in: &showCancellables)
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            center.publisher(for: name, object: self)
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in
+                    self?.glassOpticalController.scheduleUpdate(reason: .keyStateChanged)
+                }
+                .store(in: &showCancellables)
+        }
         // The panel is a non-activating NSPanel and usually owns keyboard
         // focus while the user stays in another app, so it dismisses itself
         // when the user switches away. The Debug background-test route stays
@@ -982,9 +1017,19 @@ final class SolidPanelBackgroundView: NSView {
 /// Hosts the SwiftUI content inside the panel's background.
 @MainActor
 final class StatusPanelContentViewController: NSViewController {
+    private final class ContainerView: NSView {
+        var onEffectiveAppearanceChange: (() -> Void)?
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            onEffectiveAppearanceChange?()
+        }
+    }
+
     private static let classicBackdropMask = makeBackdropMask()
 
     let hostingController: NSViewController
+    var onEffectiveAppearanceChange: (() -> Void)?
 
     /// The user's chosen style. The effective style can differ when Reduce
     /// Transparency forces a solid fill.
@@ -1016,8 +1061,11 @@ final class StatusPanelContentViewController: NSViewController {
     }
 
     override func loadView() {
-        let container = NSView(frame: .zero)
+        let container = ContainerView(frame: .zero)
         container.wantsLayer = true
+        container.onEffectiveAppearanceChange = { [weak self] in
+            self?.onEffectiveAppearanceChange?()
+        }
         view = container
 
         addChild(hostingController)
@@ -1049,7 +1097,7 @@ final class StatusPanelContentViewController: NSViewController {
 
     /// Reduce Transparency keeps the panel opaque for accessibility; it wins
     /// over the user's choice and forces the solid fill.
-    private var effectiveBackgroundStyle: PanelBackgroundStyle {
+    var effectiveBackgroundStyle: PanelBackgroundStyle {
         PanelBackgroundStyle.renderStyle(
             for: backgroundStyle,
             reduceTransparency: isReduceTransparencyEnabled()
