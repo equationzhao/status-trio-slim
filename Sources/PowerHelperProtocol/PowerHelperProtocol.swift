@@ -17,7 +17,7 @@ public enum PowerHelperConstants {
     /// daemon's authorization code: the requirement the daemon enforces and the
     /// identity the app checks itself against must never drift apart.
     public static let clientBundleIdentifier = "com.equationzhao.StatusTrioSlim"
-    public static let clientTeamIdentifier = "GNFR29YVU7"
+    public static let clientTeamIdentifier = "7MY636556P"
 
     /// The daemon's signing requirement, used by the daemon to authorize a
     /// connecting client and by the app to describe the helper it expects.
