@@ -1027,6 +1027,10 @@ final class StatusPanelContentViewController: NSViewController {
     }
 
     private static let classicBackdropMask = makeBackdropMask()
+    /// Opacity of the faint behind-window haze that blurs the gutters between
+    /// cards in the Liquid Glass style. Low enough that the layer reads as
+    /// "no sharp hole" rather than as a surface of its own.
+    private static let liquidGlassBackdropOpacity: CGFloat = 0.45
 
     let hostingController: NSViewController
     var onEffectiveAppearanceChange: (() -> Void)?
@@ -1115,7 +1119,24 @@ final class StatusPanelContentViewController: NSViewController {
         let background: NSView
         switch style {
         case .liquidGlass:
-            return
+            // The cards draw their own Liquid Glass, so the panel itself must
+            // not add a visible surface — only the backdrop blur that fills
+            // the gutters between cards, the way Control Center blurs the
+            // desktop behind its whole sheet. The feathered mask fades the
+            // material to nothing well before the window edge, so there is no
+            // frame, rim or cutout: everything visible still comes from the
+            // cards.
+            let backdrop = NSVisualEffectView(frame: container.bounds)
+            backdrop.material = .underWindowBackground
+            backdrop.blendingMode = .behindWindow
+            backdrop.state = .active
+            backdrop.isEmphasized = false
+            // Keep the gutter haze deliberately faint: the card glass is the
+            // subject, this layer only removes the sharp hole between cards.
+            backdrop.alphaValue = Self.liquidGlassBackdropOpacity
+            backdrop.maskImage = Self.classicBackdropMask
+            backdrop.isHidden = Self.classicBackdropMask == nil
+            background = backdrop
         case .classicMaterial:
             let material = NSVisualEffectView(frame: container.bounds)
             material.material = .popover
